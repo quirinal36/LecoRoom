@@ -21,7 +21,7 @@
     {
       "binding": "DB",
       "database_name": "leco-room",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "a7127006-6027-4865-b38e-91b8c53ee3cd",
       "migrations_dir": "migrations",
     },
   ],
