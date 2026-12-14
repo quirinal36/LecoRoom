@@ -1,0 +1,141 @@
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+// Run the actual dry-run bundle and D1 migrations in memory. No outbound requests.
+const origin = 'https://room.letscoding.kr'
+let confirms = 0,
+  cookie = ''
+const cookies = (r) =>
+  r.headers
+    .getSetCookie()
+    .map((s) => s.split(';')[0])
+    .join('; ')
+const mf = new Miniflare(
+  convertV4MiniflareOptions({
+    cf: false,
+    workers: [
+      {
+        name: 'room',
+        compatibilityDate: '2026-11-01',
+        compatibilityFlags: ['nodejs_compat'],
+        modules: true,
+        scriptPath: '.wrangler/check/index.js',
+        d1Databases: ['DB'],
+        bindings: {
+          SITE_URL: origin,
+          LOCAL_DEMO: 'true',
+          BETTER_AUTH_SECRET: crypto.randomUUID() + crypto.randomUUID(),
+          KAKAO_CLIENT_ID: 'local-kakao',
+          KAKAO_CLIENT_SECRET: 'local-secret',
+          GOOGLE_CLIENT_ID: 'local-google',
+          GOOGLE_CLIENT_SECRET: 'local-secret',
+          TOSS_CLIENT_KEY: 'test_ck_fake',
+          TOSS_SECRET_KEY: 'test_sk_fake',
+        },
+        outboundService: async (req) => {
+          const url = new URL(req.url)
+          if (url.hostname === 'kauth.kakao.com' && url.pathname === '/oauth/token')
+            return Response.json({
+              token_type: 'bearer',
+              access_token: 'fake-local-access',
+              expires_in: 3600,
+            })
+          if (url.hostname === 'kapi.kakao.com' && url.pathname === '/v2/user/me')
+            return Response.json({
+              id: 1234567890,
+              kakao_account: { profile: { nickname: '테스트회원' } },
+            })
+          if (url.hostname === 'api.tosspayments.com' && url.pathname === '/v1/payments/confirm') {
+            const p = await req.json()
+            confirms++
+            assert.equal(req.headers.get('Idempotency-Key'), 'confirm-' + p.orderId)
+            return Response.json({ ...p, totalAmount: p.amount, method: '카드', status: 'DONE' })
+          }
+          throw Error('Unexpected network request ' + url.hostname)
+        },
+      },
+    ],
+  }),
+)
+const post = (path, body, sender = origin) =>
+  mf.dispatchFetch(origin + '/api' + path, {
+    method: 'POST',
+    headers: { Origin: sender, 'Content-Type': 'application/json', cookie },
+    body: JSON.stringify(body),
+  })
+try {
+  const db = await mf.getD1Database('DB')
+  for (const file of ['0001_auth', '0002_booking']) {
+    const sql = readFileSync('migrations/' + file + '.sql', 'utf8').replace(/^--.*$/gm, '')
+    const statements = sql
+      .split(/;(?=\s*(?:CREATE|$))/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    await db.batch(statements.map((s) => db.prepare(s)))
+  }
+  const data = await (await mf.dispatchFetch(origin + '/api/snapshot')).json()
+  assert.equal(data.demo, false)
+  assert.equal((await post('/local-login', {})).status, 404)
+  assert.equal((await post('/orders', {})).status, 401)
+  assert.equal((await post('/quotes', {}, 'https://example.org')).status, 403)
+  for (const [provider, host] of [
+    ['google', 'accounts.google.com'],
+    ['kakao', 'kauth.kakao.com'],
+  ]) {
+    const res = await post('/auth/sign-in/social', { provider, callbackURL: origin + '/resume' })
+    const result = await res.json()
+    assert.ok(res.ok, JSON.stringify(result))
+    const url = new URL(result.url)
+    assert.equal(url.hostname, host)
+    assert.equal(url.searchParams.get('redirect_uri'), origin + '/api/auth/callback/' + provider)
+    assert.ok(url.searchParams.get('state'))
+    assert.equal(url.searchParams.get('client_id'), 'local-' + provider)
+    if (provider === 'kakao') {
+      const callback = new URL(url.searchParams.get('redirect_uri'))
+      callback.searchParams.set('code', 'local-simulated-callback')
+      callback.searchParams.set('state', url.searchParams.get('state'))
+      const redirect = await mf.dispatchFetch(callback.href, {
+        headers: { cookie: cookies(res) },
+        redirect: 'manual',
+      })
+      assert.equal(redirect.headers.get('location'), origin + '/resume')
+      cookie = cookies(redirect)
+    }
+    console.log(provider + ' OAuth callback OK')
+  }
+  // Better Auth logs an expected Invalid callbackURL error for this rejection.
+  console.log('Checking that an untrusted redirect is rejected (expected Invalid callbackURL)')
+  assert.equal(
+    (await post('/auth/sign-in/social', { provider: 'google', callbackURL: 'https://example.org' })).ok,
+    false,
+  )
+  const signedIn = await (await mf.dispatchFetch(origin + '/api/snapshot', { headers: { cookie } })).json()
+  assert.equal(signedIn.me?.name, '테스트회원')
+  assert.equal(signedIn.me?.admin, false)
+  const date = new Date(signedIn.now + 86400000 * 6 + 9 * 3600000)
+  const day = date.toISOString().slice(0, 10)
+  const amount = [0, 6].includes(date.getUTCDay()) ? 594000 : 660000
+  const hold = await post('/orders', {
+    items: [{ day, room: 'A', period: 'day', people: 2 }],
+    contact: '담당자',
+    mobile: '01000000000',
+    amount,
+    proof: 'card',
+    agreed: true,
+  })
+  assert.equal(hold.status, 201)
+  const order = await hold.json()
+  const input = { orderId: order.id, paymentKey: 'local_test_payment', amount }
+  for (let i = 0; i < 2; i++)
+    assert.equal((await (await post('/payments/confirm', input)).json()).status, 'confirmed')
+  assert.equal(confirms, 1)
+  await post('/orders/' + order.id + '/abandon', {})
+  assert.equal((await db.prepare('SELECT status FROM orders').first()).status, 'confirmed')
+  assert.equal((await (await post('/orders/' + order.id + '/cancel', {})).json()).status, 'cancel_requested')
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM slots').first()).n, 1)
+  console.log('PASS simulated Kakao session, simulated Toss approval, replay and cancellation review')
+  console.log('PASS production origin, auth schema, callbacks, blocked demo and foreign redirects')
+} finally {
+  await mf.dispose()
+}

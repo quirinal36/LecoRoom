@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  calculate,
+  inRange,
+  kstDay,
+  periods,
+  shift,
+  totals,
+  unavailable,
+  type Period,
+  type Picked,
+  type Room,
+} from '../src/lib/booking'
+import { checkout, quotation } from '../worker/validation'
+
+const now = Date.parse('2026-12-14T14:20:00+09:00')
+const [fri, sat, sun] = ['2026-12-18', '2026-12-19', '2026-12-20']
+const pick = (day: string, room: Room = 'A', period: Period = 'day', people = 1): Picked => ({
+  day,
+  room,
+  period,
+  people,
+})
+const amount = (...items: Picked[]) => totals(calculate(items, now)).total
+test('KST dates include today and day 60 only, including across a year', () => {
+  assert.equal(kstDay(Date.parse('2026-12-13T15:00:00Z')), '2026-12-14')
+  const today = kstDay(now)
+  assert.equal(shift(today, 60), '2027-02-12')
+  for (let i = -1; i <= 61; i++) assert.equal(inRange(shift(today, i), now), i >= 0 && i <= 60)
+  assert.equal(inRange('2026-12-32', now), false)
+  assert.equal(inRange('2027-01-00', now), false)
+  assert.equal(unavailable(pick(today), now, []), '마감')
+  assert.equal(unavailable(pick(today, 'A', 'evening'), now, []), '')
+  assert.equal(unavailable(pick(sat, 'A', 'night'), Date.parse(sat + 'T00:00:00+09:00'), []), '마감')
+})
+test('price is per room, no consecutive discount, weekends before VAT', () => {
+  assert.equal(amount(pick(fri)), 660000)
+  assert.equal(amount(pick(fri), pick(sat)), 1254000)
+  assert.equal(amount(pick(sat, 'A', 'evening'), pick(sat, 'B', 'evening')), 445500)
+  assert.equal(amount(pick(sat, 'A', 'night', 15)), 297000)
+  assert.deepEqual(totals(calculate([pick(sat, 'B', 'evening', 12)], now)), {
+    base: 150000,
+    discount: 15000,
+    net: 135000,
+    tax: 13500,
+    total: 148500,
+  })
+})
+test('B room evenings all week and all three Sunday sessions', () => {
+  assert.equal(amount(pick(fri, 'B', 'evening')), 165000)
+  assert.throws(() => amount(pick(sat, 'B', 'night')))
+  assert.throws(() => amount(pick(fri, 'B')))
+  assert.equal(amount(...periods.map((p) => pick(sun, 'B', p))), 1039500)
+})
+test('no duplicates, fractional counts, capacity violations or blocked slots', () => {
+  assert.throws(() => amount(pick(sun), pick(sun)))
+  for (const n of [0, 16, 1.5]) assert.throws(() => amount(pick(sat, 'A', 'day', n)))
+  assert.throws(() => amount(pick(sat, 'B', 'evening', 13)))
+  assert.throws(() => calculate([pick(sat)], now, [sat + '/A/day']))
+  assert.equal(amount(pick(sat, 'A', 'evening')), 297000)
+})
+test('five quote fields required. No client prices or hourly plan in a line', () => {
+  const company = {
+    company: '테스트',
+    businessNo: '123-45-67890',
+    contact: '담당자',
+    phone: '063-000-0000',
+    email: 'test@example.invalid',
+  }
+  const items = [pick(sat)]
+  assert.equal(quotation.parse({ company, items }).company.businessNo, '1234567890')
+  for (const field of Object.keys(company))
+    assert.equal(quotation.safeParse({ company: { ...company, [field]: '' }, items }).success, false)
+  for (const item of [
+    { ...pick(sat), amount: 1 },
+    { ...pick(sat), period: 'hourly' },
+  ])
+    assert.equal(quotation.safeParse({ company, items: [item] }).success, false)
+  assert.equal(
+    checkout.safeParse({
+      items,
+      contact: '담당자',
+      amount: 594000,
+      mobile: '01000000000',
+      proof: 'invoice',
+      agreed: true,
+    }).success,
+    false,
+  )
+})

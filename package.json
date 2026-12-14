@@ -1,0 +1,46 @@
+{
+  "name": "leco-room",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "build": "tsc --noEmit && vite build",
+    "dev": "npm run db:local && npm run build && npm run preview",
+    "preview": "wrangler dev --local --ip 127.0.0.1 --port 8787 --var LOCAL_DEMO:true --show-interactive-dev-session=false",
+    "test": "tsx --test tests/*.test.ts",
+    "test:api": "node tests/integration.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "check": "npm run test && npm run build && wrangler deploy --dry-run --outdir .wrangler/check && node tests/production.mjs",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
+    "@tosspayments/tosspayments-sdk": "^2.11.0",
+    "better-auth": "^1.7.30",
+    "fast-xml-parser": "^5.12.1",
+    "hono": "^5.0.3",
+    "lucide-react": "^1.91.0",
+    "pdf-lib": "^1.17.1",
+    "pretendard": "^1.3.9",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "miniflare": "^5.20261208.1",
+    "playwright": "^1.66.0",
+    "prettier": "^3.9.10",
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "vite": "^8.4.3",
+    "wrangler": "^4.173.1"
+  }
+}

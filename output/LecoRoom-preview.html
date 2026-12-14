@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>렛츠코딩라운지 · AI 실습실 대관 시안</title>
+<style>
+:root{--bg:#f4f6fa;--main:#18213b;--ink:#0c1741;--sub:#56637b;--blue:#2546d9;--pale:#eef2ff;--mint:#8af4cb;--line:#dfe4ef;--red:#b43d48}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--main);font:15px/1.55 "Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.035em;word-break:keep-all;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;letter-spacing:inherit;color:inherit}button{background:none;border:0;cursor:pointer;padding:0;touch-action:manipulation}button:disabled{cursor:default}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #e8950b;outline-offset:3px}
+p,h1,h2,h3,ul{margin:0}h1,h2,h3,b,strong{font-weight:730}
+svg{vertical-align:middle}
+.wrapper{width:min(1248px,calc(100% - 76px));margin:auto}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.top{background:white;border-bottom:1px solid var(--line)}
+.top .wrapper{min-height:72px;display:flex;align-items:center;gap:36px}
+.brand{display:flex;align-items:center;font-size:21px;font-weight:850;gap:10px;letter-spacing:-.065em;white-space:nowrap}
+.top nav{display:flex;align-self:stretch;gap:27px;font-weight:650;color:var(--sub);font-size:14px}
+.top nav b,.top nav button{display:flex;align-items:center;border-bottom:3px solid transparent;padding-top:3px}
+.top nav b,.top nav button:hover{border-bottom-color:var(--blue);color:var(--blue)}
+.preview{font-size:12px;color:#526078;margin-left:auto;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.preview:before{content:'';border-radius:50%;width:7px;height:7px;background:#ef985b}
+.intro{padding:33px 0 25px;display:flex;align-items:end;gap:20px;justify-content:space-between}
+h1{font-size:clamp(29px,2.7vw,37px);line-height:1.3;letter-spacing:-.07em;display:flex;gap:14px;align-items:center}
+.city{font-size:14px;display:inline-flex;align-items:center;color:var(--blue);gap:4px;letter-spacing:-.035em;font-weight:600}
+.intro p{color:var(--sub);font-size:14px;margin:9px 0 0}
+.scenarios{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.scenarios span{font-size:12px;color:var(--sub);margin-right:4px}
+.scenarios button,.tag{border-radius:30px;font-size:13px;background:white;border:1px solid #d8dfec;font-weight:600;line-height:1.4;padding:8px 13px}
+.scenarios button:hover,.soft:hover,.link:hover{color:var(--blue);background:var(--pale)}
+.board{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1.21fr) minmax(0,.94fr);gap:19px}
+.panel{background:white;border:1px solid var(--line);border-radius:19px;padding:24px;box-shadow:0 3px 5px #14356403}
+h2{font-size:20px;letter-spacing:-.055em;display:flex;align-items:center;gap:9px;line-height:1.45}
+h2 .num{font:700 13px/25px "Segoe UI",sans-serif;background:var(--pale);color:var(--blue);width:25px;text-align:center;border-radius:8px;letter-spacing:0}
+.small{font-size:13px;color:var(--sub)}
+.strong{font-weight:650}
+#month{font-weight:740;font-size:18px}
+.monthbar{margin:19px 0 9px}
+.icon{padding:5px 9px;border:1px solid var(--line);border-radius:9px;min-height:34px;font-size:13px;font-weight:600}
+.icon:disabled{opacity:.25}
+.icon:not(:disabled):hover{background:var(--pale);color:var(--blue)}
+.days,.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;align-items:center}
+.week{font-size:12px;color:var(--sub);margin:14px 0 5px}
+.days button{height:43px;font-size:15px;position:relative;border-radius:12px;font-family:"Segoe UI","Noto Sans KR",sans-serif;font-weight:600;letter-spacing:0}
+.days button.sat,.week span:last-child{color:#2451bd}
+.days button.sun,.week span:first-child{color:var(--red)}
+.days button:disabled{color:#b8bfcd;font-weight:400}
+.days button.today{box-shadow:inset 0 0 0 1px #b1bce2}
+.days button.in-order:after{content:'';background:var(--blue);width:5px;height:5px;position:absolute;bottom:4px;left:calc(50% - 2.5px);border-radius:50%}
+.days button[aria-pressed=true]{background:var(--blue);color:white;box-shadow:none}
+.days button.in-order[aria-pressed=true]:after{background:var(--mint)}
+.legend{display:flex;gap:15px;flex-wrap:wrap;margin:14px 0;font-size:12px;color:var(--sub);justify-content:center}
+.dot,.ring{display:inline-block;vertical-align:middle;margin-right:5px}
+.dot{width:6px;height:6px;background:var(--blue);border-radius:50%}
+.ring{width:10px;height:10px;border-radius:4px;outline:1px solid #98a6d4}
+.discount{color:#08715b;font-weight:680}
+.info{padding:15px 17px;background:#f5f7fb;border-radius:13px;font-size:13px;color:#52607a;margin-top:20px}
+.info b{display:block;color:var(--main);margin-bottom:4px;font-size:14px}
+.note{margin:14px 1px 0;font-size:13px;color:var(--sub);line-height:1.75}
+.segment{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:16px 0 6px}
+.seat{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 2px;font-size:14px}
+.seat button{font-size:20px;font-family:Arial,sans-serif;width:34px;height:35px;color:var(--blue)}
+.seat button:disabled{color:#a8afbe}
+.seat select{border:0;padding:3px 6px;min-width:52px;appearance:none;text-align:center;background:white;font-weight:670;cursor:pointer}
+.tile{border-radius:12px;border:1px solid #dbe1ec;background:white;padding:13px 14px;text-align:left;line-height:1.55;position:relative}
+.tile strong,.tile small,.tile em{display:block}
+.tile strong{font-size:15px}
+.tile small{font-size:12px;color:var(--sub)}
+.tile em{font-weight:700;font-size:14px;font-style:normal;margin-top:6px;white-space:nowrap}
+.tile[aria-pressed=true]{background:var(--pale);border-color:#4962e0;box-shadow:inset 0 0 0 .5px #4962e0;color:#193dbf}
+.tile[aria-pressed=true] small{color:#344d9b}
+.room[aria-pressed=true]:after{content:'✓';position:absolute;top:11px;right:12px;line-height:18px;font-family:"Segoe UI Symbol",sans-serif;text-align:center;width:18px;background:var(--blue);color:white;font-size:12px;border-radius:50%}
+.tile:disabled,.tile:disabled small{color:#909aae;background:#f6f7f9;border-color:#e9ecf1}
+.tile:disabled em{font-weight:500;font-size:12px}
+.days button:not([aria-pressed=true]):not(:disabled):hover,.tile:not(:disabled):hover{border-color:#4962e0;background:#e6edff;color:var(--blue)}
+.divider{border-top:1px solid #e6ebf2;margin:21px 0 18px}
+.packages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:14px 0 17px}
+.packages .tile{padding:12px 9px;text-align:center}
+
+
+
+#limit button{color:var(--blue);font-weight:700;text-decoration:underline;text-underline-offset:3px;margin-left:5px}
+#hint{font-size:12px;color:var(--sub);margin-top:10px}
+#suggest:not(:empty){background:#e5f8f2;color:#05624e;font-size:13px;padding:12px 15px;border-radius:10px;margin-top:11px}
+#suggest button{font-weight:750;text-decoration:underline;text-underline-offset:3px}
+#suggest small{display:block;margin-top:3px}
+#when{font-size:13px;font-weight:600;color:var(--blue)}
+aside{position:sticky;top:18px;overflow:hidden}
+.ticket{padding:25px;background:var(--ink);border-radius:19px;color:white}
+.ticket h2{font-size:19px}
+.ticket #clear{font-size:12px;color:#c1cbea;text-decoration:underline;text-underline-offset:4px}
+.ticket #clear:disabled{visibility:hidden}
+#lines{margin:5px 0;max-height:350px;overflow:auto;scrollbar-color:#525e85 var(--ink);scrollbar-width:thin}
+.item{padding:16px 0 15px;position:relative;border-bottom:1px solid #ffffff28}
+.item .erase{font:400 23px/26px Arial,sans-serif;position:absolute;right:0;top:10px;color:#bec9e7;width:27px;height:32px}
+.edit{display:block;width:100%;text-align:left;font-size:15px;padding-right:25px}
+.edit span{display:block}
+.edit:hover strong{text-decoration:underline}
+.item .sub,.ticket .small{color:#c0cbe9;font-size:13px}
+.item .sub{margin-top:4px}
+.item .value{font-weight:680;font-size:16px;margin-top:6px}
+.item .value small{font-size:12px;color:var(--mint);font-weight:530}
+.empty{color:#b9c4e5;padding:30px 0;font-size:14px}
+.totals{font-size:14px;margin:22px 0;color:#dbe3ff}
+.totals div+div{margin-top:6px}
+.mint{color:var(--mint)}
+.rip{border-bottom:1px dashed #ffffff45;position:relative;margin:0 -9px}
+.rip:after,.rip:before{position:absolute;top:-9px;width:18px;height:18px;background:var(--bg);border-radius:50%;content:''}
+.rip:before{left:-25px}.rip:after{right:-25px}
+.total{margin:19px 0 17px;font-size:14px;font-weight:600}
+#grand{font-size:clamp(21px,2vw,27px);letter-spacing:-.055em;white-space:nowrap}
+.primary{background:var(--mint);color:#0e2248;font-weight:730;border-radius:12px;font-size:16px;min-height:53px;width:100%;display:flex;align-items:center;justify-content:center;gap:9px}
+.primary:hover{background:#bcffe6}.primary:disabled{color:#aab8da;background:#273557}
+.ticket .bottom{text-align:center;margin-top:13px;font-size:12px;color:#c0cceb}
+.help{font-size:13px;margin:14px 4px 0;color:var(--sub);line-height:1.8}
+.help button{color:var(--blue);font-weight:660;text-decoration:underline;text-underline-offset:3px}
+footer{display:flex;align-items:center;justify-content:space-between;gap:16px;color:var(--sub);font-size:12px;margin:29px 0;border-top:1px solid var(--line);padding:19px 0}
+dialog{width:min(560px,calc(100% - 30px));border:0;padding:27px;border-radius:19px;color:var(--main);max-height:87dvh}
+dialog::backdrop{background:#0a174579;backdrop-filter:blur(4px)}
+dialog .close{font:25px/30px Arial,sans-serif;padding:0 5px;color:var(--sub)}
+dialog h3{font-size:17px;margin:18px 0 6px}
+dialog p,dialog li{font-size:14px;line-height:1.75}
+dialog ul{padding-left:19px}
+dialog table{border-collapse:collapse;width:100%;margin:12px 0 16px}
+dialog td,dialog th{border-bottom:1px solid var(--line);padding:10px 3px;font-size:14px;text-align:right}
+dialog th{color:var(--sub);font-size:12px}dialog :is(td,th):first-child{text-align:left}
+.modalLine{border-bottom:1px solid var(--line);padding:12px 0}
+.modalLine b{display:block}
+dialog .primary{background:var(--blue);color:white;margin-top:22px}
+dialog .primary:hover{background:#1532aa}
+.mobile{display:none}
+#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);padding:11px 20px;border-radius:16px;background:#182342;color:white;text-align:center;box-shadow:0 5px 20px #0d205522;max-width:94%;width:max-content;font-size:14px;z-index:2}
+#toast[hidden]{display:none}
+@media(max-width:1190px){
+.wrapper{width:calc(100% - 40px)}.board{gap:14px;grid-template-columns:1fr 1.19fr .96fr}
+.panel,.ticket{padding:18px}.rip{margin:0 -2px}.intro p{max-width:450px}
+.scenarios{justify-content:end}.days{gap:2px}.days button{height:39px}
+}
+@media(max-width:1020px){
+.board{grid-template-columns:1fr 1.16fr}aside{grid-column:1/-1;position:static}
+.intro{align-items:start;flex-direction:column;gap:14px}.intro p{max-width:none}
+.wrapper{max-width:870px}.ticket{padding:23px}.rip{margin:0 -7px}
+#lines{max-height:none}.scenarios{justify-content:start}.top .wrapper{gap:22px}
+.mobile{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--ink);z-index:1;color:white;align-items:center;justify-content:space-between;padding:10px 20px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -5px 20px #132a4810}
+.mobile b{font-size:20px}.mobile small{display:block;font-size:12px;color:#ccd3ec}.mobile .primary{font-size:14px;min-height:43px;width:auto;padding:0 20px}
+.mobile.hide{display:none}body{padding-bottom:80px}#toast{bottom:92px}
+}
+@media(max-width:720px){
+.wrapper{max-width:490px;width:calc(100% - 28px)}.board{grid-template-columns:100%;gap:13px}
+.intro{padding:22px 3px 18px;gap:13px}.intro p{font-size:13px}.top .wrapper{min-height:59px;flex-wrap:wrap;gap:0;justify-content:space-between;padding-top:11px}
+.brand{font-size:18px;gap:7px;margin-bottom:6px}.brand svg{width:29px;height:30px}
+.top nav{order:3;width:100%;gap:24px;font-size:13px;height:40px}
+.preview{font-size:11px;margin:0 0 6px}.preview:before{width:6px;height:6px}
+.panel{padding:19px}.days{gap:3px}.days button{height:39px}
+.week{margin:11px 0 5px}.monthbar{margin-top:15px}.info{margin-top:13px}
+.scenarios span{display:block;width:100%}.scenarios button{font-size:12px;padding:7px 11px}
+h1{gap:11px}h2{font-size:18px}.city{font-size:12px}.tile{padding:12px}.ticket{padding:22px}
+footer{display:block;line-height:1.85}.note{font-size:12px}dialog{padding:22px}
+dialog td{font-size:13px}.calendar .info{font-size:12px}
+}
+@media(max-width:386px){.wrapper{width:calc(100% - 20px)}.panel{padding:14px}.packages{gap:4px}.tile{padding:9px}.tile strong{font-size:14px}.tile small{font-size:11px}.tile em{font-size:13px}.packages .tile{padding:10px 4px}.scenarios{gap:4px}.scenarios button{padding:6px 8px;font-size:11px}.seat button{width:26px}.seat select{min-width:43px}.preview{letter-spacing:-.06em}.brand{font-size:16px}.city{font-size:11px}h1{font-size:25px}h2{font-size:17px}.days button{height:35px}}
+@media print{.mobile,#toast,.top nav,.scenarios,.erase,#clear,#review{display:none!important}aside{position:static}.ticket{print-color-adjust:exact;-webkit-print-color-adjust:exact}#lines{max-height:none}.wrapper{width:100%}.board{break-inside:avoid}body{padding:0}}
+.account{border:1px solid #ccd5f0;color:#1837ac;background:#f7f9ff;padding:8px 15px;border-radius:11px;font-weight:670;font-size:14px}
+.org{margin-top:18px;border-top:1px solid var(--line);padding:17px 0 0;font-size:14px}
+.org p{font-size:13px;color:var(--sub);margin:5px 0}
+.org button,.under{color:#1a40cc;text-decoration:underline;text-underline-offset:4px;font-size:13px;font-weight:660}
+#hint{line-height:1.65;font-size:13px}
+.estimate{width:100%;border-radius:12px;border:1px solid #7f90be;color:#f9fbff;padding:10px 5px;margin:0 0 9px;font-size:14px;font-weight:600}
+.estimate:hover{background:#273557}.estimate:disabled{opacity:.5}
+.step{margin-top:14px;font-size:12px;color:var(--blue);font-weight:700}
+.info.sample{font-size:13px;padding:12px 14px;margin-top:13px;color:#46536e;line-height:1.6}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.choice button{padding:11px 9px;border:1px solid var(--line);border-radius:11px;font-size:14px;font-weight:650;background:white}
+.choice button[aria-pressed=true]{background:var(--pale);border-color:var(--blue);color:#1741ce}
+.choice button small{display:block;margin-top:4px;font-size:12px;font-weight:520}
+.notice{font-size:13px;line-height:1.65;padding:12px 14px;border-radius:10px;background:#e9faf4;color:#07614d;margin:12px 0}
+.provider{font-size:16px;font-weight:670;width:100%;padding:14px;background:#fff;border-radius:11px;margin-top:12px;color:#182038;border:1px solid var(--line)}
+.provider[data-login="카카오"]{background:#fee500;color:#241d15;border-color:#fee500}
+.provider:hover,.account:hover{filter:brightness(.965)}
+.sampleDetails{border-radius:11px;background:#f6f8fc;padding:12px 15px;font-size:13px;color:var(--sub);margin:12px 0}
+.sampleDetails .row{padding:4px 0}.sampleDetails b{color:var(--main);text-align:right;overflow-wrap:anywhere}
+.demoTotal{background:#11204a;color:white;border-radius:14px;padding:18px 19px;margin:15px 0}
+.demoTotal .row{font-size:14px}.demoTotal strong{font-size:23px;letter-spacing:-.045em}
+.demoTotal .subline{font-size:13px;color:#d5dff7;margin:6px 0 0}
+.demoTotal .mint{font-weight:600}
+.inlineActions{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:15px}
+.msg{background:#eaf0f9;padding:14px;margin:9px 0;border-radius:12px;font-size:13px}
+.msg b{display:block;margin-bottom:6px}
+.msg div{background:white;border-radius:9px;padding:13px;line-height:1.8}
+.msg span{display:block;color:#45546d;margin-top:6px;font-size:12px}
+.demoTitle{margin-top:12px;color:var(--sub);font-size:13px}
+.demoData{background:#f4f7ff;border-radius:10px;padding:11px 13px;margin:12px 0}
+.status{display:inline-block;color:#00604a;background:#d8f9ed;padding:5px 10px;border-radius:7px;font-weight:640;font-size:12px}
+.summaryBill{margin-top:12px}
+.summaryBill table{margin:11px 0}
+.summaryBill th:first-child{width:45%}
+.summaryBill p{margin-top:6px}
+#back[hidden],#printArea{display:none}
+dialog .primary{margin-top:16px}
+@media(max-width:720px){
+ .top .wrapper{gap:0 4px}.preview{position:absolute;top:63px;right:16px;font-size:10.5px}
+ .top nav{gap:15px;font-size:12px}
+ .account{font-size:12px;margin:0 0 4px;padding:7px 11px}
+ .summaryBill td{font-size:12px}
+}
+@media(max-width:380px){.preview{position:static;order:4;width:100%;margin:6px 0 8px}.top nav{height:34px}.choice button{font-size:13px}.sampleDetails{font-size:12px}}
+@media print{
+ @page{size:A4;margin:17mm}
+ body{background:white;padding:0}
+ body.printing>*:not(#printArea){display:none!important}
+ body.printing #printArea{display:block!important}
+ #printArea h1{font-size:30px;margin-bottom:18px}
+ #printArea h2{margin:10px 0}
+ #printArea table{width:100%;border-collapse:collapse;margin-top:12px}
+ #printArea th,#printArea td{border-bottom:1px solid #cad3df;text-align:right;padding:10px;font-size:14px}
+ #printArea th{background:#eef3ff}#printArea :is(th,td):first-child{text-align:left}
+ #printArea tr,#printArea .demoTotal{break-inside:avoid}
+ #printArea .demoTotal{background:#fff;color:var(--ink);border:1px solid #cad3df}
+ #printArea .demoTotal .subline{color:var(--sub)}
+ #printArea .demoTotal .mint{color:#08715b}
+ #printArea .sample{margin-top:18px}
+}
+.qTitle{color:#2846c7;font-size:12px;font-weight:700;margin:14px 0 5px}
+.formLead{font-size:14px;line-height:1.7;color:#43526b;margin:7px 0}
+.qGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin:12px 0}
+.qField{display:flex;flex-direction:column;min-width:0;gap:5px;font-weight:650;font-size:13px;color:#233356}
+.qField.wide{grid-column:1/-1}
+.qField input{width:100%;height:44px;padding:9px 12px;border:1px solid #bfcbe1;border-radius:9px;background:#fff;color:#1a2644;font-weight:500;font-size:15px;box-shadow:0 1px 2px #00195604}
+.qField input::placeholder{color:#818ca4;font-weight:400}
+.qField input:focus{border-color:#2546d9}
+.qField input[aria-invalid=true]{border-color:#c72a46}
+.qError{font-size:12px;color:#b42336;font-weight:520;line-height:1.4}
+.qError:empty{display:none}
+.qTools{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px}
+.qTools .under{font-size:12px}
+.qTools h3{margin:0;font-size:15px}
+.qTools span{font-size:13px;color:var(--sub)}
+.qPad{padding:12px 14px;background:#f1f5fe;border-radius:11px;font-size:13px;color:#435273;margin:12px 0;line-height:1.7;overflow-wrap:anywhere}
+.qPad b{display:block;color:#163ba8;margin-bottom:3px;font-size:14px}
+.qActions{display:flex;gap:10px;margin-top:16px}
+dialog .qActions button{flex:1;padding:12px 6px;border-radius:11px;font-weight:700;font-size:14px;letter-spacing:-.04em;margin:0;min-height:46px}
+.qAlt{color:#1b3bbf;border:1px solid #a7b8ec;background:#f4f7ff}
+.qAlt:hover{background:#e7edff}
+.qCard{margin:12px 0 0;font-size:13px;color:#405271;display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;padding:13px 15px;border-radius:10px;background:#f3f6fb}
+.qCard div{overflow-wrap:anywhere;min-width:0}
+.qCard b{display:block;color:#192745;font-size:14px;font-weight:630}
+.qCard div:last-child{grid-column:1/-1}
+@media(max-width:390px){.summaryBill .demoTotal .row{flex-wrap:wrap}.qHeader{font-size:11px}.summaryBill td{overflow-wrap:anywhere}.qCard{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.qHeader{margin:15px 0 0;display:flex;gap:6px 12px;flex-wrap:wrap;justify-content:space-between;padding-bottom:8px;border-bottom:2px solid #233fb7;font-size:12px;color:var(--sub)}
+.qHeader b{color:#1d3fc4;font-weight:700}
+.qInfo,.mailbox{overflow-wrap:anywhere;word-break:normal}
+.mailbox{padding:17px;border:1px solid var(--line);border-radius:13px;margin:14px 0}
+.mailbox p{margin-top:7px;white-space:pre-wrap}
+.mailbox .addr{margin:3px 0 7px;font-size:14px;color:#1b367a;font-weight:680}
+.mailbox .subj{font-weight:720;line-height:1.65;padding:9px 0 11px;margin-top:6px;border-top:1px solid #d8e1ef;border-bottom:1px solid #d8e1ef}
+.attachment{color:#2745bc;background:#edf2ff;padding:9px 13px;border-radius:8px;display:flex;gap:10px;align-items:center;width:100%;font-size:13px;font-weight:650;margin-top:15px;text-align:left}
+.attachment:before{content:'PDF';padding:4px 6px;background:#fff;border-radius:5px;color:#b13245;font-size:11px}
+.qNote{font-size:12px;color:#51617c;line-height:1.65;margin:9px 0 0}
+#modal .qNote{font-size:12px}
+#invoiceForm{margin-top:16px}
+#invoiceForm .qField input{height:41px;font-size:14px}
+#invoiceForm .qGrid{gap:9px 12px}
+#invoiceForm details{margin-top:10px}
+#invoiceForm summary{color:var(--blue);cursor:pointer;font-weight:600;font-size:13px}
+dialog .qMini{font-size:13px;color:#47587b;margin-top:9px}
+@media(max-width:535px){
+ .qGrid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .qField input,#invoiceForm .qField input{font-size:16px}
+ .qCard{column-gap:9px;padding:11px}
+ .qCard b{font-size:13px}
+ .qActions{flex-wrap:wrap}
+ dialog .qActions button{font-size:13px;min-width:100px}
+}
+@media print{
+ #printArea .qCard{border:1px solid #d6dfec;grid-template-columns:1fr 1fr}
+ #printArea .qCard,#printArea .qHeader,#printArea tr{break-inside:avoid}
+ #printArea .qHeader{font-size:13px}
+ #printArea .summaryBill td{padding:12px 10px;line-height:1.65}
+ #printArea .summaryBill table thead{display:table-header-group}
+ #printArea .summaryBill td:first-child br{display:none}
+ #printArea .summaryBill td:first-child small{display:block}
+ #printArea .demoTotal{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header class="top">
+ <div class="wrapper">
+  <div class="brand"><svg aria-hidden="true" width="37" height="37" viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="12" fill="#2546d9"/><path d="M9 12l7 7-7 7" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 27h10" stroke="#8af4cb" stroke-width="3.6" stroke-linecap="round"/></svg>렛츠코딩라운지</div>
+  <nav aria-label="주메뉴"><b>대관 예약</b><button id="rooms">실습 환경</button><button id="prices">요금 안내</button></nav>
+  <span class="preview">체험용 · 실결제 없음</span>
+  <button class="account" id="account">로그인</button>
+ </div>
+</header>
+<main class="wrapper">
+ <div class="intro">
+  <div>
+   <h1>AI 실습실 예약 <span class="city"><svg width="16" height="19" viewBox="0 0 20 23" fill="none" aria-hidden="true"><path d="M10 21C4 14 2.5 11.5 2.5 8.5a7.5 7.5 0 1 1 15 0C17.5 12 14 17 10 21Z" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="8.5" r="2.5" fill="currentColor"/></svg>전북 혁신도시</span></h1>
+   <p>1인 1PC가 준비된 실습실을 통째로 빌려보세요. 주말에는 10% 할인돼요.</p>
+  </div>
+  <div class="scenarios"><span>예시 불러오기</span><button data-example="pair">금·토 연속 데이</button><button data-example="sat">토요일 두 호실</button><button data-example="sun">일요일 12인실</button></div>
+ </div>
+ <div class="board">
+  <section class="panel calendar" aria-label="이용일 달력">
+   <div class="row"><h2><span class="num">1</span>이용일</h2><span class="small">오늘부터 60일 뒤까지</span></div>
+   <div class="monthbar row">
+    <b id="month" aria-live="polite"></b>
+    <div><button class="icon" id="prev" aria-label="이전 달">〈</button> <button class="icon" id="today">오늘</button> <button class="icon" id="next" aria-label="다음 달">〉</button></div>
+   </div>
+   <div class="week" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+   <div id="calendar" class="days"></div>
+   <div class="legend"><span><i class="ring"></i>오늘</span><span><i class="dot"></i>담은 일정</span><span class="discount">토·일 10% 할인</span></div>
+   <div class="info"><b>이용할 수 있는 날짜</b><span id="range"></span> · 한국 시간</div>
+   <p class="note">다른 날짜를 눌러도 담은 일정은 유지돼요. 날짜마다 할인 금액을 따로 계산해요.</p>
+  </section>
+  <section class="panel" id="options" aria-label="호실과 대관 시간">
+   <div class="row"><h2><span class="num">2</span>호실과 인원</h2>
+    <div class="seat"><button id="minus" aria-label="한 명 줄이기">−</button><select id="people" aria-label="이 호실의 이용 인원"></select><button id="plus" aria-label="한 명 늘리기">+</button></div>
+   </div>
+   <div class="segment" id="room"></div>
+   <div class="small" id="limit"></div>
+   <div class="divider"></div>
+   <div class="row"><h2><span class="num">3</span>대관 구간</h2><span id="when"></span></div>
+   <div class="packages" id="packs"></div>
+   <p class="small" id="rateNotice">표시 금액은 부가세 포함 · 여러 구간 선택 가능</p>
+   <div id="hint"></div>
+   <div id="suggest" aria-live="polite"></div>
+   <div class="org"><b>기관 예약을 준비하고 계신가요?</b><p>사업자와 담당자 정보를 입력하면 견적서를 인쇄하거나 이메일로 받을 수 있어요. 예약 시 같은 정보로 세금계산서를 신청하세요.</p><button data-info="invoice">결제와 증빙 안내 →</button></div>
+  </section>
+  <aside aria-label="예상 결제 내역" id="quote">
+   <div class="ticket">
+    <div class="row"><h2>담은 일정 <span id="count" class="mint"></span></h2><button id="clear">전체 삭제</button></div>
+    <div id="lines"></div>
+    <div class="totals"><div class="row"><span>기본 대관료</span><b id="gross"></b></div><div class="row mint"><span>주말 할인 10%</span><b id="off"></b></div><div class="row"><span>공급가액</span><b id="supply"></b></div><div class="row"><span>부가세 10%</span><b id="vat"></b></div></div>
+    <div class="rip"></div>
+    <div class="row total"><span>결제 예정액</span><strong id="grand" aria-live="polite"></strong></div>
+    <button class="estimate" id="estimate">견적서 작성</button>
+    <button class="primary" id="review">예약 진행하기 <span aria-hidden="true">→</span></button>
+    <div class="bottom">주식회사 렛츠코딩 · 토스페이먼츠</div>
+   </div>
+   <div class="help">구간을 누르면 견적에 반영돼요. 빼려면 같은 구간을 한 번 더 누르세요. <button id="policy">계산 기준 보기</button></div>
+  </aside>
+ </div>
+ <footer><div>렛츠코딩라운지　·　전북 혁신도시　·　주식회사 렛츠코딩</div><div>체험용 화면입니다. 실제 로그인·예약·결제·증빙 발급·메시지 발송은 이루어지지 않습니다.</div></footer>
+</main>
+<div class="mobile" id="mobile"><div><small id="mobileName"></small><b id="mobileTotal"></b></div><button class="primary" id="jump">담은 일정 보기</button></div>
+<div hidden role="status" id="toast"></div>
+<dialog id="modal" aria-labelledby="title">
+ <div class="row"><h2 id="title"></h2><button aria-label="닫기" class="close" id="close">×</button></div>
+ <div id="modalBody"></div>
+ <button class="primary" id="back">예약 화면으로 돌아가기</button>
+</dialog>
+<div id="printArea"></div>
+<script>
+'use strict';
+
+const $ = id => document.getElementById(id);
+const DAY = 86400000, cap = {A:15, B:12};
+const won = n => n.toLocaleString('ko-KR')+'원';
+const pad = n => String(n).padStart(2,'0');
+const dow = d => new Date(d).getUTCDay();
+const weekend = d => [0,6].includes(dow(d));
+const week = d => '일월화수목금토'[dow(d)];
+function seoul() {
+ const t = new Date(Date.now()+9*3600000);
+ return {today:Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()),hour:t.getUTCHours()};
+}
+const startMonth = (d,n=0) => Date.UTC(new Date(d).getUTCFullYear(),new Date(d).getUTCMonth()+n,1);
+const dateShort = d => (new Date(d).getUTCMonth()+1)+'월 '+new Date(d).getUTCDate()+'일 ('+week(d)+')';
+const dateLong = d => new Date(d).toISOString().slice(0,10).replaceAll('-','.');
+const ran = (a,b) => Array.from({length:b-a},(_,i)=>a+i);
+const pkg = [
+ {name:'나잇',start:0,end:8,A:300000,B:300000},
+ {name:'데이',start:9,end:18,A:600000,B:600000},
+ {name:'이브닝',start:18,end:23,A:300000,B:150000}
+];
+const allows = (d,r,p) => r==='A' || p.start===18 || dow(d)===0;
+const future = (d,h) => d>=now.today && d<=now.today+60*DAY && (d>now.today || h>now.hour);
+const taxable = (base,d) => weekend(d)?base*9/10:base;
+const finalPrice = (base,isWeekend) => (isWeekend ? base*9/10 : base)*11/10;
+const amount = (base,d) => finalPrice(base,weekend(d));
+const times = (a,b) => pad(a)+':00~'+pad(b)+':00';
+const key = (d,r) => d+'-'+r;
+const basket = new Map();
+let now = seoul(), day, month, room, people, toastTimer;
+const entry = () => basket.get(key(day,room));
+const packs = () => entry()?.packs || new Set();
+function quote(slot){
+ const parts=[...slot.packs].sort((a,b)=>a-b).map(ix=>{
+  const p=pkg[ix];
+  if(!Number.isInteger(ix)||!p||!cap[slot.r]||!allows(slot.d,slot.r,p))throw Error('선택할 수 없는 구간');
+  return {from:p.start,to:p.end,label:p.name,base:p[slot.r],supply:taxable(p[slot.r],slot.d),pay:amount(p[slot.r],slot.d)};
+ });
+ const gross=parts.reduce((sum,p)=>sum+p.base,0);
+ const supply=taxable(gross,slot.d),vat=supply/10;
+ return {gross,supply,vat,pay:supply+vat,parts};
+}
+const totals=rows=>rows.reduce((a,s)=>{
+ const t=quote(s);
+ for(const k of Object.keys(a))a[k]+=t[k];
+ return a;
+},{gross:0,supply:0,vat:0,pay:0});
+function notice(msg){
+ clearTimeout(toastTimer);$('toast').hidden=false;$('toast').textContent=msg;
+ toastTimer=setTimeout(()=>$('toast').hidden=true,3500);
+}
+function choose(d,r){
+ day=d;month=startMonth(d);room=r;people=entry()?.n??Math.min(people,cap[r]);paint();
+}
+function savePacks(next){
+ if(next.size)basket.set(key(day,room),{d:day,r:room,n:people,packs:next});
+ else basket.delete(key(day,room));
+ paint();
+}
+function pickPack(ix){
+ const p=pkg[ix];if(!p||!allows(day,room,p)||!future(day,p.start))return;
+ const next=new Set(packs());
+ next.has(ix)?next.delete(ix):next.add(ix);
+ savePacks(next);
+}
+function changePeople(n){
+ if(n<1||n>15)return;
+ if(room==='B' && n>12){
+  $('people').value=people;notice('B실은 최대 12명이에요. 13명 이상은 A실을 선택해 주세요.');return;
+ }
+ people=n;if(entry())entry().n=n;
+ paint();
+}
+function calendar(){
+ const m=new Date(month);
+ $('month').textContent=m.getUTCFullYear()+'년 '+(m.getUTCMonth()+1)+'월';
+ $('prev').disabled=month<=startMonth(now.today);
+ $('next').disabled=month>=startMonth(now.today+60*DAY);
+ $('range').textContent=dateLong(now.today)+' ~ '+dateLong(now.today+60*DAY);
+ let html='<span></span>'.repeat(dow(month));
+ for(let d=month;d<startMonth(month,1);d+=DAY) {
+  let booked=basket.has(key(d,'A'))||basket.has(key(d,'B'));
+  const disabled=d<now.today||d>now.today+60*DAY;
+  const cls=[dow(d)===6?'sat':dow(d)===0?'sun':'',d===now.today?'today':'',booked?'in-order':''].join(' ');
+  let name=dateShort(d)+(d===now.today?' 오늘':'')+(weekend(d)?' 주말 할인':'')+(booked?' 담은 일정 있음':'');
+  html+='<button data-day="'+d+'" aria-pressed="'+(day===d)+'" class="'+cls+'" aria-label="'+name+'" '+(disabled?'disabled':'')+'>'+new Date(d).getUTCDate()+'</button>';
+ }
+ $('calendar').innerHTML=html;
+}
+function options(){
+ const selected=packs(),sun=dow(day)===0;
+ $('people').value=people;$('minus').disabled=people<=1;$('plus').disabled=people>=15;
+ $('room').innerHTML=['A','B'].map(r=>{
+  const closed=r==='B' && people>12;
+  let mode=closed?'정원 초과':r==='A'||sun?'전 구간 가능':'이브닝 통대관';
+  const reserved=basket.get(key(day,r));
+  return '<button class="room tile" aria-pressed="'+(r===room)+'" data-room="'+r+'" '+(closed?'disabled':'')+'><strong>'+r+'실 · '+cap[r]+'인</strong><small>PC '+cap[r]+'대'+(reserved?' · '+reserved.n+'명 담음':'')+'</small><small>'+mode+'</small></button>';
+ }).join('');
+ $('limit').textContent=people>12?'B실은 12명까지예요.':room==='B'?'B실은 월~토 이브닝, 일요일 전 구간을 운영해요.':'A실은 매일 나잇, 데이, 이브닝을 운영해요.';
+ if(people>12 && entry() && (future(day,18)||basket.has(key(day,'B')))){
+  const split=document.createElement('button');
+  split.textContent=basket.has(key(day,'B'))?'별도로 담은 B실 일정 수정':'A실 일정을 두고 B실 분반 선택';
+  split.dataset.split='B';$('limit').append(split);
+ }
+ $('when').textContent=dateShort(day)+(weekend(day)?' · 10% 할인':'');
+ $('packs').innerHTML=pkg.map((p,i)=>{
+  const unavailable=!allows(day,room,p)?'일요일만':!future(day,p.start)?'마감':'';
+  return '<button data-pkg="'+i+'" class="tile" aria-pressed="'+selected.has(i)+'" '+(unavailable?'disabled':'')+'><strong>'+p.name+'</strong><small>'+times(p.start,p.end)+'</small><em>'+(unavailable||won(amount(p[room],day)))+'</em></button>';
+ }).join('');
+ const expired=day===now.today && now.hour>=18;
+ $('hint').textContent=expired?'오늘 예약할 수 있는 구간이 없어요. 다른 날짜를 선택해 주세요.':room==='B'&&!sun?'선택하신 날짜에 B실은 이브닝만 운영해요.':'나잇은 선택한 날짜의 0시에 입실해요. 08~09시와 23~24시는 이용할 수 없어요.';
+ $('suggest').innerHTML='';
+ if(room==='A' && people<=12 && selected.size===1 && selected.has(2) && !basket.has(key(day,'B'))){
+   $('suggest').innerHTML='<button data-alt="switch">같은 시간 B실로 변경하면 '+won(amount(pkg[2].A-pkg[2].B,day))+' 절약</button><small>이브닝 18:00~23:00 · 12인실 · 동일한 PC 사양</small>';
+ }
+}
+
+const tickets = () => [...basket.values()].sort((a,b)=>a.d-b.d||a.r.localeCompare(b.r));
+const titleOf = s => dateShort(s.d)+' · '+s.r+'실 · '+s.n+'명';
+function summary(){
+ if(proposal)$('estimate').textContent=currentEstimate()?'견적서 보기 · 수정':'변경한 일정으로 견적서 작성';
+ const {gross:base,supply,vat,pay:net}=totals(tickets());
+ $('lines').innerHTML=tickets().map(slot=>{
+  const id=key(slot.d,slot.r),q=quote(slot);
+
+  return '<div class="item"><button class="edit" data-edit="'+id+'" aria-label="'+titleOf(slot)+' 수정"><strong>'+titleOf(slot)+'</strong>'+
+  q.parts.map(p=>'<span class="sub">'+p.label+'　'+times(p.from,p.to)+'</span>').join('')+
+  '<span class="value">'+won(q.pay)+(weekend(slot.d)?'　<small>주말 할인 적용</small>':'')+'</span></button>'+
+  '<button class="erase" data-delete="'+id+'" aria-label="'+titleOf(slot)+' 삭제">×</button></div>';
+ }).join('')||'<p class="empty">호실과 시간을 선택하면<br>여기에 예상 금액이 표시돼요.</p>';
+ $('count').textContent=basket.size+'건';$('gross').textContent=won(base);
+ $('off').textContent=(supply<base?'−':'')+won(base-supply);
+ $('supply').textContent=won(supply);$('vat').textContent=won(vat);
+ $('grand').textContent=$('mobileTotal').textContent=won(net);
+ $('mobileName').textContent='담은 일정 '+basket.size+'건';
+ $('estimate').disabled=$('clear').disabled=$('review').disabled=!basket.size;
+ $('jump').textContent=basket.size?'담은 일정 보기':'시간 선택하기';
+}
+function paint(){
+ const current=document.activeElement;
+ const fields=['day','room','pkg'];
+ const f=fields.find(k=>current?.dataset[k]);
+ const val=f?current.dataset[f]:null;
+ calendar();options();summary();
+ if(f) document.querySelector('[data-'+f+'="'+val+'"]')?.focus({preventScroll:true});
+}
+function example(name){
+ now=seoul();
+ const nextDay=n=>now.today+((n-dow(now.today)+7)%7||7)*DAY;
+ let sat=nextDay(6),sun=nextDay(0),fri=nextDay(5);
+ basket.clear();
+ const add=(d,r,n,h)=>basket.set(key(d,r),{d,r,n,packs:new Set(h)});
+ if(name==='pair'){
+  add(fri,'A',15,[1]);add(fri+DAY,'A',15,[1]);choose(fri,'A');
+ }else if(name==='sat'){
+  add(sat,'A',15,[2]);add(sat,'B',12,[2]);choose(sat,'B');
+ }else if(name==='sun'){
+  add(sun,'B',12,[0,1,2]);choose(sun,'B');
+ }else{
+  add(sat,'A',10,[2]);choose(sat,'A');
+ }
+}
+let profile=null,mode='org',proof='invoice',continueOrder=false,latest=null,delivery='talk';
+const evidence={
+ invoice:['전자세금계산서','계좌이체','바로빌 전자세금계산서'],
+ card:['카드 매출전표','카드 결제','카드 매출전표'],
+ cash:['현금영수증','계좌이체','현금영수증']
+};
+const sim='<div class="info sample">흐름을 확인하는 시안입니다. 실제 로그인, 결제, 문서 발급 및 발송은 진행되지 않아요.</div>';
+function modal(title,html,action){
+ $('title').textContent=title;$('modalBody').innerHTML=html;
+ $('back').hidden=!!action;
+ if(!$('modal').open)$('modal').showModal();
+ $('modal').scrollTop=0;
+ $('close').focus({preventScroll:true});
+}
+function prices(){
+ let table='<table><thead><tr><th>구간</th><th>월~금</th><th>토요일</th><th>일요일</th></tr></thead><tbody>';
+ for(const r of ['A','B']){
+  for(const p of pkg){
+   let vals=[1,6,0].map(w=>r==='B'&&p.start!==18&&w!==0?'휴무':won(finalPrice(p[r],w===0||w===6)));
+   table+='<tr><td>'+r+'실 '+p.name+'</td>'+vals.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+  }
+ }
+ modal('호실별 최종 요금',table+'</tbody></table><p class="small">부가세 포함 금액입니다. 토·일에는 기본 대관료에서 10%를 할인한 뒤 부가세 10%를 더해요.</p>'+
+ '<h3>대관 구간</h3><ul><li>나잇 00~08시, 데이 09~18시, 이브닝 18~23시 중 필요한 구간을 선택하세요.</li><li>A실은 매일 세 구간, B실은 월~토 이브닝과 일요일 세 구간만 예약할 수 있어요.</li><li>나잇은 실제 입실일 기준입니다. 토요일 밤을 지나 일요일 0시에 입실하면 일요일을 선택하세요.</li><li>08~09시와 23~24시는 이용할 수 없습니다. 연속 이용에 따른 추가 할인은 없습니다.</li></ul>');
+}
+function invoiceInfo(){
+ modal('기관 결제와 증빙 안내','<h3>예약 전 견적서</h3><p>견적서 작성에서 사업자명, 사업자등록번호, 담당자 이름, 전화번호, 이메일 주소를 입력하세요. 로그인 없이 견적서를 만들고 인쇄, PDF 저장, 이메일 전송을 선택할 수 있습니다. 견적서 발급만으로 예약이 확정되지는 않습니다.</p>'+
+ '<h3>기관용 전자세금계산서</h3><p>기관·사업자를 선택하고 전자세금계산서를 신청하세요. 견적 정보가 있으면 자동으로 불러옵니다. 대표자명과 사업장 주소를 확인한 뒤 토스페이먼츠 계좌이체로 결제합니다. 발급 대상과 시기를 확인해 바로빌로 자동 발급합니다.</p>'+
+ '<h3>다른 증빙이 필요한 경우</h3><p>카드는 매출전표, 계좌이체는 현금영수증을 선택할 수 있습니다. 한 거래에 증빙이 겹치면 자동 발급을 보류합니다.</p><h3>예약 안내</h3><p>주식회사 렛츠코딩이 예약 시 확인한 휴대전화로 SOLAPI 알림톡을 보냅니다. 수신이 어려우면 문자메시지로 안내합니다.</p>'+sim);
+}
+function totalBox(rows){
+ const q=totals(rows);
+ return '<div class="demoTotal"><div class="row"><b>총액 · 부가세 포함</b><strong>'+won(q.pay)+'</strong></div>'+
+ '<div class="subline">대관료 '+won(q.gross)+'　<span class="mint">주말 할인 '+(q.gross>q.supply?'−':'')+won(q.gross-q.supply)+'</span></div>'+
+ '<div class="subline">공급가액 '+won(q.supply)+' + 부가세 '+won(q.vat)+'</div></div>';
+}
+function detail(rows){
+ return rows.map(s=>'<div class="modalLine"><b>'+dateLong(s.d)+' ('+week(s.d)+') · '+s.r+'실 · '+s.n+'명</b>'+
+ quote(s).parts.map(p=>'<div class="row small"><span>'+p.label+' '+times(p.from,p.to)+'</span><span>'+won(p.pay)+'</span></div>').join('')+'</div>').join('');
+}
+// 견적서와 증빙 신청은 이 탭 안에서만 정보를 공유합니다.
+const fieldDefs={
+ company:['사업자명 (상호·기관명)','예시교육센터','text',100],
+ reg:['사업자등록번호','000-00-00000','text',12],
+ person:['담당자 이름','김담당','text',50],
+ tel:['담당자 전화번호','010-0000-0000','tel',20],
+ email:['이메일 주소','office@example.org','email',100],
+ ceo:['대표자명','이대표','text',50],
+ address:['사업장 주소','사업자등록증에 기재된 주소','text',200],
+ mobile:['예약 알림용 휴대전화','010-0000-0000','tel',20]
+};
+const contactFields=['company','reg','person','tel','email'];
+const sample={company:'예시교육센터',reg:'000-00-00000',person:'김담당',tel:'010-0000-0000',email:'office@example.org',ceo:'이대표',address:'전북특별자치도 전주시 예시로 1 (예시동)',mobile:'010-0000-0000'};
+let proposal=null, quoteDraft={}, issueDraft={}, approved=null, mailPreview=false;
+const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const digits=s=>String(s??'').replace(/\D/g,'');
+const regNo=s=>digits(s).replace(/^(\d{3})(\d{2})(\d{5})$/,'$1-$2-$3');
+const mobileNo=s=>/^01[016789]\d{7,8}$/.test(digits(s));
+function phone(s){
+ const n=digits(s);
+ if(n.length===8)return n.slice(0,4)+'-'+n.slice(4);
+ return n.replace(/^(02|0\d{2})(\d{3,4})(\d{4})$/,'$1-$2-$3');
+}
+const fields=(keys,obj)=>'<div class="qGrid">'+keys.map(k=>{
+ const [name,ph,type,max]=fieldDefs[k];
+ return '<label class="qField '+(['address','mobile','email'].includes(k)?'wide':'')+'">'+name+
+  '<input required name="'+k+'" type="'+type+'" '+(k==='reg'?'inputmode="numeric" ':'')+'maxlength="'+max+'" autocomplete="off" placeholder="'+ph+'" value="'+safe(obj[k])+'" aria-describedby="err-'+k+'"><span class="qError" id="err-'+k+'"></span></label>';
+}).join('')+'</div>';
+function readInput(f){
+ return Object.fromEntries([...f.querySelectorAll('input')].map(x=>[x.name,x.value.trim()]));
+}
+function capture(f){
+ const data=readInput(f);let first=null;
+ for(const el of f.querySelectorAll('input')){
+  const k=el.name,v=data[k];let problem='';
+  if(!v)problem='필수 입력 항목입니다.';
+  else if(k==='reg'&&!/^(?:\d{10}|\d{3}-\d{2}-\d{5})$/.test(v))problem='사업자등록번호 10자리를 확인해 주세요.';
+  else if(k==='tel'&&(!/^[\d ()-]+$/.test(v)||!/^(?:02\d{7,8}|0\d{2}\d{7,8}|1\d{7})$/.test(digits(v))))problem='지역번호를 포함한 전화번호를 확인해 주세요.';
+  else if(k==='mobile'&&(!/^[0-9 -]+$/.test(v)||!mobileNo(v)))problem='휴대전화 번호를 확인해 주세요.';
+  else if(k==='email'&&(el.validity.typeMismatch||!(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))))problem='이메일 주소를 확인해 주세요.';
+  else if(/[\u0000-\u001F\u007F]/.test(v))problem='제어 문자는 사용할 수 없습니다.';
+  el.setAttribute('aria-invalid',String(!!problem));$('err-'+k).textContent=problem;
+  if(problem&&!first)first=el;
+ }
+ if(first){
+  const d=first.closest('details');
+  if(d)d.open=true;
+  first.focus();return;
+ }
+ data.reg=regNo(data.reg);data.tel=phone(data.tel);
+ if(data.mobile)data.mobile=phone(data.mobile);
+ return data;
+}
+function sampleFill(form){
+ for(const el of form.querySelectorAll('input')){
+  if(form.id==='invoiceForm'&&contactFields.includes(el.name)&&el.value.trim())continue;
+  el.value=sample[el.name];el.removeAttribute('aria-invalid');$('err-'+el.name).textContent='';
+ }
+ if(form.id==='invoiceForm'){syncMobile(form);issueDraft=readInput(form);if($('billInfo'))$('billInfo').innerHTML=billingInfo(issueDraft);}
+}
+function resetQuote(){
+ proposal=null;quoteDraft={};issueDraft={};approved=null;mailPreview=false;
+ $('printArea').replaceChildren();$('modalBody').replaceChildren();$('estimate').textContent='견적서 작성';
+}
+function estimate(){
+ if(!refresh()||!basket.size)return;
+ const body='<p class="qTitle">로그인 없이 작성 · 다섯 항목 모두 필수</p>'+
+ '<p class="formLead">기관에 제출할 견적서를 만들고 인쇄하거나 이메일로 받을 수 있어요.</p>'+
+ '<form id="estimateForm" novalidate autocomplete="off"><div class="qTools"><h3>견적서 수신 정보</h3><button type="button" class="under" data-action="sample">예시 정보 채우기</button></div>'+
+ fields(contactFields,quoteDraft)+'<div class="qPad"><b>전자세금계산서에도 사용할 수 있어요</b>이 견적으로 예약하면 입력한 정보를 불러옵니다. 세금계산서는 결제 단계에서 따로 신청해 주세요.</div>'+
+ '<button class="primary" type="submit">견적서 생성 · '+won(totals(tickets()).pay)+'</button></form>'+
+ '<p class="qNote">시안에서는 예시 정보 사용을 권합니다. 입력값은 이 화면에서만 쓰이며, 새로고침하면 사라집니다.</p>'+
+ (proposal?'<div class="inlineActions"><button class="under" data-action="forget">입력 정보 지우기</button></div>':'');
+ modal('견적서 작성',body,true);
+}
+function partyCard(o){
+ return '<div class="qCard">'+contactFields.map(k=>'<div>'+fieldDefs[k][0]+'<b>'+safe(o[k])+'</b></div>').join('')+'</div>';
+}
+const snapshot=()=>tickets().map(s=>({...s,packs:new Set(s.packs)}));
+const scheduleKey=rows=>JSON.stringify(rows.map(r=>[r.d,r.r,r.n,[...r.packs].sort(),quote(r).pay]));
+const currentEstimate=()=>proposal && proposal.key===scheduleKey(tickets());
+function createEstimate(form){
+ if(!refresh()||!basket.size)return;
+ const o=capture(form);if(!o)return;
+ const rows=snapshot(),key=scheduleKey(rows),today=now.today;
+ if(!proposal||key!==proposal.key||today!==proposal.today||JSON.stringify(o)!==JSON.stringify(proposal.party)){
+  const number='Q-'+dateLong(today).replaceAll('.','')+'-'+crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().padStart(7,'0');
+  proposal={party:o,rows,key,today,number};
+  issueDraft={...o};mailPreview=false;
+ }
+ quoteDraft={...o};mode='org';proof='invoice';approved=null;
+ $('estimate').textContent='견적서 보기 · 수정';showEstimate();
+}
+function quoteMarkup(q){
+ const {rows,party,today,number}=q;
+ return '<div class="summaryBill"><div class="qHeader"><b>'+number+'</b><span>작성일 '+dateLong(today)+'</span></div>'+
+ '<p><b>주식회사 렛츠코딩</b>　·　렛츠코딩라운지 AI 실습실</p>'+
+ '<h3>공급받는 기관</h3>'+partyCard(party)+
+ '<table><thead><tr><th>이용일 · 호실</th><th>공급가액</th><th>부가세</th></tr></thead><tbody>'+
+ rows.map(s=>quote(s).parts.map(p=>'<tr><td>'+dateLong(s.d)+' ('+week(s.d)+') <br>'+s.r+'실 '+p.label+' · '+s.n+'명<br><small>'+times(p.from,p.to)+'</small></td><td>'+won(p.supply)+'</td><td>'+won(p.pay-p.supply)+'</td></tr>').join('')).join('')+
+ '</tbody></table>'+totalBox(rows)+
+ '<p class="qNote">토·일 이용분은 10%를 할인한 뒤 부가세를 적용합니다. 이 예시 견적서로 일정이 확보되거나 세금계산서가 발급되지 않습니다.</p></div>';
+}
+function showEstimate(){
+ if(!refresh()||!basket.size)return;
+ if(!currentEstimate())return estimate();
+ const html=quoteMarkup(proposal);
+ $('printArea').innerHTML='<h1>대관 견적서 · 예시</h1>'+html;
+ modal('대관 견적서 · 예시',html+
+ '<div class="qActions"><button class="qAlt" data-action="print">인쇄 · PDF 저장</button><button class="primary" data-action="email">이메일로 보내기</button></div>'+
+ '<div class="inlineActions"><button class="under" data-action="editQuote">수신 정보 수정</button><button class="under" data-action="order">이 견적으로 예약하기</button></div>',true);
+}
+function quotePages(q){
+ // 고해상도 한글 인쇄면을 생성합니다. 파일에는 입력값을 PDF 명령으로 넣지 않습니다.
+ const pages=[], w=794,h=1123,k=2,ink='#10204a',blue='#2546d9',mute='#516480',line='#dbe3ef';
+ let c,g,y;
+ const type=(n,b)=>{g.font=(b?'700 ':'400 ')+n+'px "Noto Sans KR", "Malgun Gothic", sans-serif';};
+ const say=(s,x,y0,size=15,b=false,color=ink,align='left')=>{
+  type(size,b);g.textAlign=align;g.fillStyle=color;g.fillText(String(s),x,y0);
+ };
+ const bar=(a,b,width,height,color)=>{g.fillStyle=color;g.fillRect(a,b,width,height)};
+ const wrap=(s,x,top,width,size=15)=>{
+  type(size,true);let word='';
+  for(const ch of String(s)){
+   if(word && g.measureText(word+ch).width>width){say(word,x,top,size,true);word='';top+=size+7}
+   word+=ch;
+  }
+  say(word,x,top,size,true);return top;
+ };
+ const header=()=>{
+  c=document.createElement('canvas');c.width=w*k;c.height=h*k;g=c.getContext('2d');g.scale(k,k);
+  bar(0,0,w,h,'white');bar(52,47,32,6,blue);
+  say('렛츠코딩라운지',52,83,17,true,blue);
+  say('검토용 시안',742,83,14,true,mute,'right');
+  say('대관 견적서',52,135,34,true);
+  say(q.number,742,116,16,true,ink,'right');
+  say('작성일   '+dateLong(q.today),742,139,14,false,mute,'right');
+  bar(52,160,690,2,ink);y=194;
+ };
+ const finish=()=>{
+  bar(52,1044,690,1,line);say('주식회사 렛츠코딩    /    AI 실습실 대관',52,1074,13,true,mute);
+  say(String(pages.length+1).padStart(2,'0'),742,1074,14,true,blue,'right');
+  pages.push(atob(c.toDataURL('image/jpeg',.94).split(',')[1]));c.width=1;c.height=1;
+ };
+ const cols=()=>{
+  bar(52,y,690,40,'#eff3fb');
+  say('이용일',68,y+26,14,true);say('호실 · 구간 · 인원',215,y+26,14,true);
+  say('공급가액',590,y+26,14,true,ink,'right');say('부가세',727,y+26,14,true,ink,'right');y+=40;
+ };
+ header();
+ say('공급자',52,y,14,false,mute);say('주식회사 렛츠코딩',188,y,16,true);y+=40;
+ for(const key of contactFields){
+  say(key==='company'?'사업자명':fieldDefs[key][0],52,y,14,false,mute);
+  y=wrap(q.party[key],188,y,548)+32;
+ }
+ y+=6;cols();
+ for(const s of q.rows)for(const part of quote(s).parts){
+  if(y+64>1020){finish();header();cols();}
+  say(dateLong(s.d)+' ('+week(s.d)+')',68,y+33,14);
+  say(s.r+'실 · '+part.label+' · '+s.n+'명',215,y+24,15,true);
+  say(times(part.from,part.to),215,y+47,13,false,mute);
+  say(won(part.supply),590,y+33,15,true,ink,'right');say(won(part.pay-part.supply),727,y+33,15,false,ink,'right');
+  y+=62;bar(52,y,690,1,line);
+ }
+ if(y+292>1028){finish();header();}
+ const t=totals(q.rows);
+ y+=24;
+ for(const [label,v] of [['기본 대관료',won(t.gross)],['주말 할인',t.supply===t.gross?'0원':'−'+won(t.gross-t.supply)],['공급가액',won(t.supply)],['부가세 10%',won(t.vat)]]){
+  say(label,430,y+15,15,false,mute);say(v,727,y+15,16,true,ink,'right');y+=31;
+ }
+ bar(52,y+8,690,62,ink);say('총액 · 부가세 포함',72,y+48,18,true,'white');say(won(t.pay),727,y+50,26,true,'white','right');
+ say('토·일 이용분은 10%를 할인한 뒤 부가세를 적용합니다.',52,y+107,14,false,mute);
+ say('검토용 견적서입니다. 예약을 확정하거나 세금계산서를 발급하는 효력이 없습니다.',52,y+134,14,false,mute);
+ finish();return pages;
+}
+function quotePDF(q){
+ const pages=quotePages(q),obj=['','<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(i*3+3)+' 0 R').join(' ')+'] >>'];
+ pages.forEach((jpeg,i)=>{
+  const n=i*3+3,ops='q 595.28 0 0 841.89 0 0 cm /Sheet Do Q';
+  obj.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Sheet '+(n+1)+' 0 R >> >> /Contents '+(n+2)+' 0 R >>',
+   '<< /Type /XObject /Subtype /Image /Width 1588 /Height 2246 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream\n'+jpeg+'\nendstream',
+   '<< /Length '+ops.length+' >>\nstream\n'+ops+'\nendstream');
+ });
+ let body='%PDF-1.4\n%\xEB\xED\xFA\xFC\n',offsets='0000000000 65535 f \n';
+ for(let i=1;i<obj.length;i++){
+  offsets+=String(body.length).padStart(10,'0')+' 00000 n \n';
+  body+=i+' 0 obj\n'+obj[i]+'\nendobj\n';
+ }
+ const n=body.length;
+ body+='xref\n0 '+obj.length+'\n'+offsets+'trailer\n<< /Size '+obj.length+' /Root 1 0 R >>\nstartxref\n'+n+'\n%%EOF\n';
+ return body;
+}
+function saveBlob(data,type,filename){
+ const ref=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');
+ a.href=ref;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(ref),30000);
+}
+const encoded=s=>btoa(Array.from(new TextEncoder().encode(s),b=>String.fromCharCode(b)).join(''));
+const folded=s=>s.match(/.{1,76}/g).join('\r\n');
+const mailTitle=q=>'[렛츠코딩라운지] 대관 견적서 '+q.number;
+function mailText(q){
+ return q.party.person+'님, 안녕하세요.\n요청하신 '+q.party.company+'의 AI 실습실 대관 견적서를 첨부합니다.\n\n견적번호  '+q.number+'\n결제 예정액  '+won(totals(q.rows).pay)+' (부가세 포함)\n\n견적 단계에서는 일정이 확보되지 않습니다. 예약을 진행하실 때 로그인 후 구간과 증빙 정보를 확인해 주세요.\n\n주식회사 렛츠코딩\n※ 검토용 시안으로 작성한 예시입니다.';
+}
+function makeDraft(q){
+ const boundary='LecoRoom_'+q.number;
+ const parts=['X-Unsent: 1','To: '+q.party.email,'Subject: =?UTF-8?B?'+encoded('[렛츠코딩라운지] 대관 견적서')+'?= '+q.number,
+  'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="'+boundary+'"','','--'+boundary,
+  'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',folded(encoded(mailText(q))),
+  '--'+boundary,'Content-Type: application/pdf; name="'+q.number+'.pdf"','Content-Disposition: attachment; filename="'+q.number+'.pdf"',
+  'Content-Transfer-Encoding: base64','',folded(btoa(quotePDF(q))),'--'+boundary+'--',''];
+ saveBlob(parts.join('\r\n'),'message/rfc822',q.number+'.eml');
+}
+function emailPage(){
+ if(!refresh()||!currentEstimate())return;
+ const q=proposal;
+ modal('이메일로 견적서 보내기','<p class="qTitle">발송 전 확인 · 체험용 화면</p>'+
+ '<div class="mailbox"><span class="small">받는 사람 · '+safe(q.party.person)+'</span><div class="addr">'+safe(q.party.email)+'</div><div class="subj">'+mailTitle(q)+'</div>'+
+ '<p>'+safe(mailText(q))+'</p><button class="attachment" data-action="attachment">'+q.number+'.pdf　저장 ↓</button></div>'+
+ '<p class="qNote">시안은 외부로 메일을 보내지 않습니다. PDF가 첨부된 메일 초안(.eml)을 저장해 검토할 수 있습니다.</p>'+
+ (mailPreview?'<div class="notice" role="status"><b>전송 접수 화면 예시</b><br>실제 발송은 이루어지지 않았습니다.</div>':'')+
+ '<div class="qActions"><button class="qAlt" data-action="draft">메일 초안 저장</button><button class="primary" data-action="simulate" '+(mailPreview?'disabled':'')+'>'+(mailPreview?'전송 체험 완료':'이메일 전송 체험')+'</button></div>'+
+ '<div class="inlineActions"><button class="under" data-action="editQuote">이메일 주소 수정</button><button class="under" data-action="quote">견적서로 돌아가기</button></div>',true);
+}
+function login(resume){
+ continueOrder=resume;
+ modal('간편 로그인','<p class="step">'+(resume?'1 / 3　로그인':'로그인 체험')+'</p><h3>카카오 또는 Google로 계속하세요</h3><p>선택한 호실과 구간은 로그인 후에도 유지됩니다. 견적서는 로그인 없이 볼 수 있어요.</p>'+
+ '<button class="provider" data-login="카카오">카카오로 로그인</button><button class="provider" data-login="Google">Google로 로그인</button>'+sim,true);
+}
+function startOrder(){
+ if(!refresh()||!basket.size)return;
+ if(!profile){login(true);return}
+ orderPage();
+}
+function choice(key,value,label,caption,current){
+ return '<button data-'+key+'="'+value+'" aria-pressed="'+(value===current)+'">'+label+(caption?'<small>'+caption+'</small>':'')+'</button>';
+}
+function syncMobile(f){
+ const need=!mobileNo(f.elements.tel.value);
+ const area=f.querySelector('[data-mobile]');
+ if(!need){area.replaceChildren();return;}
+ if(!area.querySelector('input'))area.innerHTML='<p class="qNote">유선번호는 증빙에 그대로 쓰고, 알림톡과 문자에는 휴대전화 번호를 사용합니다.</p>'+fields(['mobile'],issueDraft);
+}
+function billingInfo(o){
+ const changed=contactFields.some(k=>o[k]!==proposal.party[k]);
+ return '<b>'+(changed?'수정한 발급 정보':'견적서에서 가져온 발급 정보')+'</b>'+safe(o.company)+' · '+safe(o.reg)+'<br>'+safe(o.person)+' · '+safe(o.tel)+'<br>'+safe(o.email)+(currentEstimate()?'':'<br>일정이 바뀌어 현재 예약 금액으로 다시 계산합니다.');
+}
+function invoiceForm(){
+ const linked=!!proposal;
+ const o={...issueDraft};
+ const info=linked?'<div id="billInfo" class="qPad qInfo">'+billingInfo(o)+'</div>':'';
+ return '<form id="invoiceForm" novalidate autocomplete="off">'+info+
+ (linked?'<details><summary>사업자·담당자 정보 확인 및 수정</summary>'+fields(contactFields,o)+'</details>':fields(contactFields,o))+
+ '<div class="qTools"><h3>'+(linked?'추가 발급 정보':'사업자 정보')+'</h3><button type="button" class="under" data-action="sample">예시 정보 채우기</button></div>'+
+ fields(['ceo','address'],o)+'<div data-mobile></div><p class="qNote">담당자와 대표자는 다를 수 있습니다. 여기서 수정해도 기존 견적서는 바뀌지 않습니다.</p>'+
+ '<button class="primary" type="submit">다음 · '+won(totals(tickets()).pay)+' 결제 내용 확인</button></form>';
+}
+function orderPage(){
+ if(!profile||!basket.size)return;
+ const org=mode==='org',invoice=proof==='invoice';
+ const methods=org?['invoice','card','cash']:['card','cash'];
+ const name=org&&proposal?safe(proposal.party.person):'예약 담당자 · 예시';
+ const html='<p class="step">2 / 3　예약자와 증빙 선택</p><p class="qMini qInfo">'+profile+' 로그인 체험 · '+name+'</p>'+
+ '<div class="choice">'+choice('mode','org','기관·사업자','',mode)+choice('mode','person','개인','',mode)+'</div>'+
+ '<h3>필요한 증빙을 선택하세요</h3><div class="choice">'+methods.map(m=>choice('proof',m,evidence[m][0],evidence[m][1],proof)).join('')+'</div>'+
+ '<p class="small">'+(invoice?'바로빌 발급 조건을 확인한 뒤 담당자 이메일로 보내드립니다.':proof==='card'?'카드 결제는 토스페이먼츠 매출전표를 제공합니다.':org?'기관 지출증빙용 현금영수증을 신청합니다.':'개인 소득공제용 현금영수증을 신청합니다.')+'</p>'+
+ (invoice?invoiceForm():'<button class="primary" data-action="confirm">다음 · '+won(totals(tickets()).pay)+' 결제 내용 확인</button>')+sim;
+ modal('예약자 정보',html,true);
+ if(invoice)syncMobile($('invoiceForm'));
+}
+function approvedInfo(p){
+ return '<div class="qPad qInfo"><b>전자세금계산서 발급 대상</b>'+safe(p.company)+' · '+safe(p.reg)+'<br>대표자 '+safe(p.ceo)+' · '+safe(p.address)+'<br>담당자 '+safe(p.person)+' · '+safe(p.tel)+'<br>이메일 '+safe(p.email)+(p.mobile?'<br>알림 수신 '+safe(p.mobile):'')+'</div>';
+}
+$('modalBody').addEventListener('input',e=>{
+ const f=e.target.form;if(!f)return;
+ e.target.removeAttribute('aria-invalid');$('err-'+e.target.name).textContent='';
+ if(f.id==='invoiceForm'){
+  issueDraft=readInput(f);
+  if($('billInfo'))$('billInfo').innerHTML=billingInfo(issueDraft);
+  if(e.target.name==='tel')syncMobile(f);
+ }
+});
+$('modalBody').addEventListener('submit',e=>{
+ e.preventDefault();
+ if(e.target.id==='estimateForm')return createEstimate(e.target);
+ if(e.target.id==='invoiceForm'){
+  const o=capture(e.target);if(!o)return;
+  issueDraft={...o};approved={...o};confirm();
+ }
+});
+function confirm(){
+ if(!refresh()||!basket.size||!profile)return;
+ if(proof==='invoice'&&!approved)return orderPage();
+ modal('결제 전 확인','<p class="step">3 / 3　예약과 결제</p>'+detail(tickets())+totalBox(tickets())+
+ '<div class="sampleDetails"><div class="row"><span>판매자</span><b>주식회사 렛츠코딩</b></div><div class="row"><span>토스페이먼츠</span><b>'+evidence[proof][1]+'</b></div><div class="row"><span>'+(mode==='org'?'기관·사업자':'개인')+'</span><b>'+evidence[proof][2]+'</b></div></div>'+
+ (proof==='invoice'?approvedInfo(approved):'')+
+ '<p class="small">실제 서비스에서는 취소·환불 기준과 개인정보 안내를 확인한 후 결제합니다. 여기서는 예시 결과만 볼 수 있습니다.</p><button class="primary" data-action="paid">결제 완료 화면 체험</button><div class="inlineActions"><button class="under" data-action="order">증빙 다시 선택</button></div>',true);
+}
+function accountPage(){
+ if(!profile)return login(false);
+ if(!latest){
+  modal('내 예약','<h3>'+profile+' 로그인 체험 중</h3><p>아직 체험한 예약이 없어요. 예약 진행 후 여기에서 최근 결과를 다시 볼 수 있습니다.</p><div class="inlineActions"><button class="under" data-action="logout">로그아웃</button></div>');return;
+ }
+ const {rows,proof:m,issued}=latest;
+ const first=rows[0],p=quote(first).parts[0];
+ const count=rows.reduce((n,s)=>n+s.packs.size,0);
+ const byText=delivery==='text';
+ const how=byText?'문자 대체 발송':'카카오 알림톡';
+ let msg='<div class="msg"><b>주식회사 렛츠코딩 · '+how+'</b><div>[렛츠코딩라운지] 예약이 확정됐습니다.<br>'+dateLong(first.d)+' ('+week(first.d)+') '+first.r+'실 '+p.label+' '+times(p.from,p.to)+(count>1?' 외 '+(count-1)+'개 구간':'')+'<br>결제 금액 '+won(totals(rows).pay)+' · 예약번호 DEMO-01<br>전체 일정과 입실 안내는 내 예약에서 확인해 주세요.</div><span>SOLAPI 발송 예시 · '+(byText?'알림톡 실패 시 등록한 번호로 SMS 또는 LMS 발송':'알림톡 성공 시 문자 미발송')+'</span></div>';
+ let doc=m==='invoice'?'<div class="notice qInfo"><b>바로빌 · '+(issued?'발급 및 국세청 전송 완료 예시':'전자세금계산서 신청 접수')+'</b><br>'+(issued?'발급 조건이 모두 충족된 경우를 가정한 화면입니다.':'발급 대상과 작성일이 확인되면 자동 발급합니다.')+'<br>'+safe(latest.party.company)+' · '+safe(latest.party.email)+'</div><button class="under" data-action="bill">'+(issued?'신청 시점으로 돌아가기':'발급 완료 예시 보기')+'</button>':'<div class="notice">토스페이먼츠 · '+(m==='card'?'카드 매출전표':(latest.mode==='org'?'지출증빙':'소득공제')+'용 현금영수증')+' 제공 예시</div>';
+ modal('내 예약 · 체험 결과','<div class="demoTitle">'+profile+' 로그인 · 최근 체험 1건 · DEMO-01</div>'+detail(rows)+
+ '<div class="row total"><b>토스페이먼츠 결제 예시</b><strong>'+won(totals(rows).pay)+'</strong></div>'+doc+
+ '<h3>예약 안내 미리보기</h3><div class="choice">'+choice('delivery','talk','알림톡 성공','',delivery)+choice('delivery','text','문자 대체','',delivery)+'</div>'+msg+
+ '<div class="inlineActions"><button class="under" data-action="logout">로그아웃</button><button class="under" data-action="return">일정으로 돌아가기</button></div>'+sim,true);
+}
+$('modalBody').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const d=b.dataset;
+ if(d.action==='sample')sampleFill(b.form);
+ if(d.action==='forget'){resetQuote();estimate();}
+ if(d.action==='editQuote')estimate();
+ if(d.action==='quote')showEstimate();
+ if(d.action==='email')emailPage();
+ if(d.action==='simulate'){mailPreview=true;emailPage();}
+ if(d.action==='draft'&&currentEstimate())makeDraft(proposal);
+ if(d.action==='attachment'&&currentEstimate()){
+  const binary=quotePDF(proposal);
+  saveBlob(Uint8Array.from(binary,ch=>ch.charCodeAt(0)),'application/pdf',proposal.number+'.pdf');
+ }
+ if(d.login){
+  profile=d.login;$('account').textContent='내 예약';
+  if(continueOrder)startOrder();else{$('modal').close();notice(profile+' 로그인 체험을 시작했어요.');}
+ }
+ if(d.mode){mode=d.mode;proof=mode==='org'?'invoice':'card';orderPage();}
+ if(d.proof){proof=d.proof;orderPage();}
+ if(d.delivery){delivery=d.delivery;accountPage();}
+ if(d.action==='print'&&currentEstimate()&&refresh()){
+  $('modal').close();document.body.classList.add('printing');window.print();
+ }
+ if(d.action==='order'){if(b.closest('#modalBody').querySelector('.summaryBill')){mode='org';proof='invoice';issueDraft={...proposal.party};approved=null;}startOrder();}
+ if(d.action==='confirm')confirm();
+ if(d.action==='paid' && refresh() && profile && basket.size){
+  latest={rows:snapshot(),mode,proof,party:proof==='invoice'?{...approved}:null,issued:false};delivery='talk';accountPage();
+ }
+ if(d.action==='bill'&&latest){latest.issued=!latest.issued;accountPage();}
+ if(d.action==='return')$('modal').close();
+ if(d.action==='logout'){
+  resetQuote();latest=profile=null;mode='org';proof='invoice';$('account').textContent='로그인';
+  $('modal').close();notice('로그아웃하고 예약 체험 기록을 지웠어요.');
+ }
+});
+window.addEventListener('afterprint',()=>{
+ if(document.body.classList.contains('printing')){document.body.classList.remove('printing');showEstimate();}
+});
+
+function refresh(){
+ const fresh=seoul();if(fresh.today===now.today&&fresh.hour===now.hour)return true;
+ now=fresh;
+ let expired=false;
+ for(const [id,s] of basket){
+  for(const i of s.packs)if(!future(s.d,pkg[i].start)){s.packs.delete(i);expired=true;}
+  if(!s.packs.size)basket.delete(id);
+ }
+ if(day<now.today)day=now.today;
+ if(month<startMonth(now.today))month=startMonth(now.today);
+ if(expired){$('modal').close();notice('시작 시각이 지난 구간만 제외했어요. 견적을 다시 확인해 주세요.');}
+ paint();
+ return !expired;
+}
+$('people').innerHTML=ran(1,16).map(n=>'<option value="'+n+'">'+n+'명</option>').join('');
+$('people').onchange=e=>changePeople(Number(e.target.value));
+$('minus').onclick=()=>changePeople(people-1);$('plus').onclick=()=>changePeople(people+1);
+$('prev').onclick=()=>{month=startMonth(month,-1);calendar()};
+$('next').onclick=()=>{month=startMonth(month,1);calendar()};
+$('today').onclick=()=>choose(now.today,room);
+$('clear').onclick=()=>{basket.clear();resetQuote();paint()};
+$('review').onclick=startOrder;
+$('estimate').onclick=()=>currentEstimate()?showEstimate():estimate();
+$('account').onclick=()=>profile?accountPage():login(false);
+$('rooms').onclick=()=>modal('전북 혁신도시의 AI 실습실',
+ '<h3>A실 15인 · B실 12인</h3><p>A실은 PC 15대, B실은 PC 12대가 갖춰져 있어요. 두 호실 모두 1인 1PC로 실습할 수 있습니다.</p><div class="info"><b>공통 PC 사양</b>AMD 3400급 CPU　·　RAM 16GB　·　SSD 512GB</div><h3>가능한 수업</h3><ul><li>영상 편집과 AI 음악 생성</li><li>Blender 3D 모델링</li><li>Unity와 Roblox 기반 3D 게임 제작</li></ul><p class="note">설치 버전, 유료 서비스 계정, 주차와 출입 안내는 오픈 전에 확정할 예정입니다.</p>');
+$('prices').onclick=$('policy').onclick=prices;
+$('close').onclick=$('back').onclick=()=>$('modal').close();
+$('jump').onclick=()=>$(basket.size?'quote':'options').scrollIntoView({behavior:'smooth'});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b || b.disabled)return;
+ const d=b.dataset;
+ if(d.day)choose(+d.day,room);
+ if(d.room)choose(day,d.room);
+ if(d.split){choose(day,'B');notice('A실 일정은 유지돼요. B실의 인원과 시간을 따로 선택하세요.');}
+ if(d.pkg)pickPack(+d.pkg);
+ if(d.info)invoiceInfo();
+ if(d.alt && room==='A' && people<=12 && !basket.has(key(day,'B'))){
+  const before=entry();
+  if(before && before.packs.size===1 && before.packs.has(2)){
+   basket.delete(key(day,'A'));room='B';savePacks(before.packs);notice('같은 시간의 B실로 변경했어요.');
+  }
+ }
+ if(d.example){resetQuote();example(d.example);notice('선택한 예시 일정으로 견적을 바꿨어요.');}
+ if(d.delete){basket.delete(d.delete);if(!basket.size)resetQuote();paint();}
+ if(d.edit){
+  const slot=basket.get(d.edit);choose(slot.d,slot.r);
+  if(innerWidth<=1020)$('options').scrollIntoView({behavior:'smooth'});
+ }
+});
+new IntersectionObserver(entries=>$('mobile').classList.toggle('hide',entries[0].isIntersecting)).observe($('grand'));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+example('initial');
+setInterval(refresh,30000);
+</script>
+</body>
+</html>

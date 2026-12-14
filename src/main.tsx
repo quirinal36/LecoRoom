@@ -1,0 +1,383 @@
+import { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  CalendarCheck2,
+  CheckCircle2,
+  ChevronRight,
+  CircleUserRound,
+  Info,
+  LogOut,
+  MapPin,
+  Menu,
+  Monitor,
+  Settings,
+  UserRound,
+} from 'lucide-react'
+import {
+  kstDay,
+  price,
+  shift,
+  slotKey,
+  starts,
+  statuses,
+  unavailable,
+  won,
+  type Order,
+  type Picked,
+  type Quote,
+  type Snapshot,
+} from './lib/booking'
+import { api, confirmPayment, errorText } from './api'
+import Calendar, { hasTime } from './Calendar'
+import { Slots, Summary } from './Panels'
+import { CheckoutForm, CompanyForm, DetailRows, MailForm, QuoteSheet } from './Forms'
+import { Dialog, Guide, History, Login } from './Dialogs'
+import Workstation from './Workstation'
+import './style.css'
+
+const titles = {
+  guide: '공간 및 요금 안내',
+  login: '간편 로그인',
+  quote: '견적서 작성',
+  sheet: '대관 견적서',
+  mail: '이메일로 견적서 보내기',
+  checkout: '예약 정보 확인',
+  result: '결제 결과',
+  my: '내 예약',
+  admin: '운영 관리',
+  account: '내 계정',
+}
+type Modal = keyof typeof titles | ''
+type AfterLogin = 'checkout' | 'my' | ''
+const readCart = (): Picked[] => {
+  try {
+    const stored: Picked[] = JSON.parse(sessionStorage.getItem('cart') || '[]')
+    return stored.filter(
+      (s) =>
+        ['A', 'B'].includes(s.room) &&
+        ['night', 'day', 'evening'].includes(s.period) &&
+        typeof s.day === 'string',
+    )
+  } catch {
+    return []
+  }
+}
+function App() {
+  const [v, setV] = useState<Snapshot>(),
+    [day, setDay] = useState('')
+  const [items, setItems] = useState<Picked[]>(readCart),
+    [quote, setQuote] = useState<Quote>()
+  const [modal, show] = useState<Modal>(''),
+    [result, setResult] = useState<Order>()
+  const [alert, setAlert] = useState(''),
+    [menu, setMenu] = useState(false)
+  const close = () => show('')
+  function change(next: Picked[]) {
+    setItems(next)
+    sessionStorage.setItem('cart', JSON.stringify(next))
+    setQuote(undefined)
+    sessionStorage.removeItem('quoteId')
+    setAlert('')
+  }
+  async function snapshot() {
+    const data = await api<Snapshot>('/snapshot')
+    setV(data)
+    return data
+  }
+  const refresh = () => {
+    snapshot().catch(() => setAlert('일정 조회에 실패했습니다. 잠시 뒤 새로고침해 주세요.'))
+  }
+  function completed(order: Order) {
+    if (order.status === 'confirmed' || order.status === 'confirming') change([])
+    setResult(order)
+    show('result')
+    refresh()
+  }
+  function resume() {
+    const page = sessionStorage.getItem('afterLogin') as AfterLogin
+    sessionStorage.removeItem('afterLogin')
+    show(page === 'checkout' && items.length ? 'checkout' : page === 'my' ? 'my' : '')
+  }
+  function requireLogin(page: AfterLogin) {
+    setMenu(false)
+    if (v?.me) show(page || 'account')
+    else {
+      sessionStorage.setItem('afterLogin', page)
+      show('login')
+    }
+  }
+  async function logout() {
+    try {
+      if (!v?.demo) await api('/auth/sign-out', {})
+      await api('/logout', {})
+      change([])
+      close()
+      await snapshot()
+    } catch (err) {
+      close()
+      setAlert(errorText(err))
+    }
+  }
+  useEffect(() => {
+    async function start() {
+      const data = await snapshot()
+      const today = kstDay(data.now)
+      const span = Array.from({ length: 61 }, (_, i) => shift(today, i))
+      const first =
+        items.find((s) => span.includes(s.day))?.day ?? span.find((d) => hasTime(data, d)) ?? today
+      setDay(first)
+      const quoteId = sessionStorage.getItem('quoteId')
+      const path = location.pathname,
+        params = new URLSearchParams(location.search)
+      if (path !== '/') history.replaceState({}, '', '/')
+      const pendingId = sessionStorage.getItem('pendingOrder')
+      if (path === '/payment/success') {
+        if (!pendingId || pendingId !== params.get('orderId')) {
+          setAlert('결제 요청을 시작한 창에서 내 예약을 확인해 주세요.')
+          return
+        }
+        sessionStorage.removeItem('pendingOrder')
+        try {
+          completed(
+            await confirmPayment(
+              params.get('orderId') || '',
+              Number(params.get('amount')),
+              params.get('paymentKey') || '',
+            ),
+          )
+        } catch (err) {
+          setAlert(errorText(err) + ' 내 예약에서 결제 상태를 확인해 주세요.')
+        }
+        return
+      }
+      if (quoteId) {
+        try {
+          setQuote(await api<Quote>('/quotes/' + encodeURIComponent(quoteId)))
+        } catch {
+          sessionStorage.removeItem('quoteId')
+          setAlert('견적서 조회 기한이 지나 일정을 복원했습니다.')
+        }
+      }
+      if (path === '/resume' && data.me) resume()
+      if (path === '/my') {
+        if (data.me) show('my')
+        else {
+          sessionStorage.setItem('afterLogin', 'my')
+          show('login')
+        }
+      }
+      if (path === '/login-error') setAlert('로그인을 완료하지 못했습니다. 다시 시도해 주세요.')
+      if (path === '/payment/fail') {
+        const id = params.get('orderId')
+        if (id && id === pendingId && /^LC[a-f0-9]{21}$/.test(id)) {
+          sessionStorage.removeItem('pendingOrder')
+          await api('/orders/' + id + '/abandon', {}).catch(() => {})
+        }
+        setAlert('결제가 완료되지 않았습니다. 내 예약에서 주문 상태를 확인해 주세요.')
+        refresh()
+      }
+    }
+    start().catch((err) => setAlert(errorText(err)))
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh()
+    }, 45000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+  if (!v || !day)
+    return (
+      <div className="loading">
+        {alert ? (
+          <>
+            <p>{alert}</p>
+            <button className="outline" onClick={() => location.reload()}>
+              다시 시도
+            </button>
+          </>
+        ) : (
+          <>예약 일정을 불러오는 중…</>
+        )}
+      </div>
+    )
+  const lines = items
+    .map((s) => ({ ...s, ...price(s) }))
+    .sort((a, b) => starts(a) - starts(b) || a.room.localeCompare(b.room))
+  const stale = items.some((item) => unavailable(item, v.now, v.taken))
+  const guide = () => {
+    setMenu(false)
+    show('guide')
+  }
+  const book = () => requireLogin('checkout')
+  const historyView = () => requireLogin('my')
+  return (
+    <>
+      <header>
+        <div className="wrap navBar">
+          <a className="brand" href="/">
+            <img src="/mark.svg" alt="" />
+            렛츠코딩라운지
+          </a>
+          <nav className={menu ? 'expanded' : ''}>
+            <a className="active" href="#reserve" onClick={() => setMenu(false)}>
+              실습실 예약
+            </a>
+            <button onClick={guide}>공간·요금 안내</button>
+            <button onClick={historyView}>내 예약</button>
+            {v.me?.admin && (
+              <button
+                onClick={() => {
+                  show('admin')
+                  setMenu(false)
+                }}
+              >
+                운영 관리
+              </button>
+            )}
+          </nav>
+          <button className="login" onClick={() => requireLogin('')}>
+            <UserRound size={17} />
+            {v.me ? '내 계정' : '로그인'}
+          </button>
+          <button className="hamburger" onClick={() => setMenu(!menu)} aria-label="메뉴" aria-expanded={menu}>
+            <Menu />
+          </button>
+        </div>
+      </header>
+      <main className="wrap">
+        <section className="hero">
+          <div className="heroText">
+            <span className="location">
+              <MapPin size={15} />
+              전북 혁신도시
+            </span>
+            <h1>AI 실습실 대관 예약</h1>
+            <p>영상 편집부터 3D 게임 제작까지, 1인 1PC로 실습하세요.</p>
+            <button onClick={guide}>
+              공간 및 요금 보기 <ChevronRight size={16} />
+            </button>
+          </div>
+          <Workstation />
+        </section>
+        {alert && (
+          <div className="banner row" role="alert">
+            {alert}
+            <button onClick={() => setAlert('')}>닫기</button>
+          </div>
+        )}
+        <div className="board" id="reserve">
+          <Calendar v={v} day={day} onDay={setDay} items={items} />
+          <Slots v={v} day={day} items={items} change={change} />
+          <Summary
+            stale={stale}
+            lines={lines}
+            remove={(l) => change(items.filter((s) => slotKey(s) !== slotKey(l)))}
+            reset={() => change([])}
+            quote={() => show(quote ? 'sheet' : 'quote')}
+            book={book}
+          />
+        </div>
+        <section className="tips">
+          <h3>
+            <Info size={18} />
+            예약 안내
+          </h3>
+          <ul>
+            <li>나잇은 선택한 날짜의 00시에 입실합니다. 자정 이후 이용할 날짜를 선택해 주세요.</li>
+            <li>B실은 월요일부터 토요일까지 이브닝만 운영하며 일요일에는 모든 구간을 이용할 수 있습니다.</li>
+            <li>여러 날짜와 두 실습실을 함께 예약할 수 있습니다. 연속 이용 시 추가 할인은 없습니다.</li>
+          </ul>
+          <button className="outline" onClick={guide}>
+            <Monitor size={17} />
+            PC 사양 및 요금표
+            <ChevronRight size={15} />
+          </button>
+        </section>
+      </main>
+      <footer className="wrap row">
+        <span>주식회사 렛츠코딩　·　렛츠코딩라운지</span>
+        {v.demo && <span>로컬 테스트 환경</span>}
+      </footer>
+      {modal && (
+        <Dialog key={modal} title={titles[modal]} close={close}>
+          {modal === 'guide' && <Guide close={close} />}
+          {modal === 'login' && (
+            <Login
+              v={v}
+              done={async () => {
+                await snapshot()
+                resume()
+              }}
+            />
+          )}
+          {modal === 'account' && (
+            <>
+              <h3>
+                <CircleUserRound size={20} /> {v.me?.name}님
+              </h3>
+              <button className="outline full" onClick={historyView}>
+                <CalendarCheck2 size={18} />내 예약
+              </button>
+              {v.me?.admin && (
+                <button className="outline full" onClick={() => show('admin')}>
+                  <Settings size={18} />
+                  운영 관리
+                </button>
+              )}
+              <button className="textButton" onClick={logout}>
+                <LogOut size={15} />
+                로그아웃
+              </button>
+            </>
+          )}
+          {modal === 'quote' && (
+            <CompanyForm
+              lines={lines}
+              quote={quote}
+              done={(q) => {
+                setQuote(q)
+                sessionStorage.setItem('quoteId', q.id)
+                show('sheet')
+              }}
+            />
+          )}
+          {modal === 'sheet' && quote && (
+            <QuoteSheet q={quote} book={book} email={() => show('mail')} edit={() => show('quote')} />
+          )}
+          {modal === 'mail' && quote && <MailForm q={quote} v={v} back={() => show('sheet')} />}
+          {modal === 'checkout' &&
+            (stale ? (
+              <p className="error">현재 이용할 수 없는 일정이 있습니다. 다시 선택해 주세요.</p>
+            ) : (
+              <CheckoutForm lines={lines} quote={quote} v={v} complete={completed} refresh={refresh} />
+            ))}
+          {modal === 'result' && result && (
+            <div className="success">
+              {result.status === 'confirmed' && <CheckCircle2 />}
+              <h3>
+                {v.demo ? '테스트 · ' : ''}
+                {statuses[result.status]}
+              </h3>
+              <p>
+                {result.id} · {won(result.amount)}
+              </p>
+              <DetailRows lines={result.lines} />
+              {result.status === 'confirming' && (
+                <p>재결제하지 마시고 내 예약에서 처리 결과를 확인해 주세요.</p>
+              )}
+              <button className="primary full" onClick={historyView}>
+                내 예약 보기
+              </button>
+            </div>
+          )}
+          {(modal === 'my' || modal === 'admin') && (
+            <History v={v} day={day} admin={modal === 'admin'} refresh={refresh} />
+          )}
+        </Dialog>
+      )}
+    </>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

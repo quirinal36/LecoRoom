@@ -1,0 +1,96 @@
+import { chromium } from 'playwright'
+import { mkdir, readFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+
+const baseURL = 'http://127.0.0.1:8787'
+const path = 'test-results/'
+await mkdir(path, { recursive: true })
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined })
+try {
+  const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 980 } })
+  const issues = []
+  page.on('pageerror', (err) => issues.push(err.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') issues.push(msg.text().slice(0, 220))
+  })
+  page.setDefaultTimeout(6500)
+  await page.goto('/')
+  await page.locator('.board').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  const sizes = [
+    [1440, 980],
+    [1024, 850],
+    [768, 1000],
+    [390, 844],
+    [360, 740],
+  ]
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height })
+    await page.screenshot({ path: path + width + '.png', fullPage: true })
+    assert.equal(await page.evaluate(() => document.body.scrollWidth), width)
+  }
+  if (!process.argv.includes('--layout')) {
+    const click = (name) => page.getByRole('button', { name, exact: true }).last().click()
+    const fill = (name, value) => page.locator('dialog input[name="' + name + '"]').fill(value)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.locator('.room').first().locator('button.slot:enabled').last().click()
+    await click('A실 인원 늘리기')
+    await click('견적서 작성')
+    for (const [name, value] of Object.entries({
+      company: '테스트교육원',
+      businessNo: '123-45-67890',
+      contact: '테스트담당자',
+      phone: '010-0000-0000',
+      email: 'test@example.invalid',
+    })) {
+      await fill(name, value)
+    }
+    await click('견적서 생성')
+    await page.locator('.quoteSheet').waitFor()
+    await page.screenshot({ path: path + 'quote.png' })
+    const download = page.waitForEvent('download')
+    await page.getByText('PDF 저장').click()
+    await (await download).saveAs(path + 'quote.pdf')
+    const buffer = await readFile(path + 'quote.pdf')
+    assert.ok(
+      buffer.length > 1000000 && buffer.subarray(0, 4).toString() === '%PDF',
+      'PDF must include full Korean font',
+    )
+    await click('이메일 전송')
+    await click('이메일 전송 테스트')
+    await page.getByText('테스트 전송 완료').waitFor()
+    await click('견적서 보기')
+    await click('이 견적으로 예약하기')
+    await click('로컬 테스트 로그인')
+    await page.getByText('세금계산서 신청', { exact: true }).waitFor()
+    assert.equal(await page.locator('dialog input[name=company]').inputValue(), '테스트교육원')
+    await fill('ceo', '김테스트')
+    await fill('address', '전북 혁신도시')
+    await page.getByRole('checkbox').check()
+    await page.getByRole('button', { name: /테스트 결제/ }).click()
+    await page.getByText('테스트 · 예약 확정').waitFor()
+    await click('내 예약 보기')
+    await page.screenshot({ path: path + 'booked.png' })
+    page.on('dialog', (d) => d.accept())
+    await page.getByRole('button', { name: '테스트 예약 취소' }).first().click()
+    await page.getByText('취소 완료').first().waitFor()
+    await click('닫기')
+    await click('운영 관리')
+    await click('선택한 구간 차단')
+    await click('차단 해제')
+    await page.getByText('선택한 구간 차단').waitFor()
+    await click('닫기')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator('.room').last().locator('button.slot:enabled').last().click()
+    await click('예약하기')
+    await page.locator('dialog input[name=mobile]').waitFor()
+    await page.screenshot({ path: path + 'mobile-form.png' })
+  }
+  assert.deepEqual(issues, [])
+  console.log(
+    'PASS desktop, tablet and mobile',
+    process.argv.includes('--layout') ? 'layout' : 'quote, PDF, email, reservation, cancellation and admin',
+  )
+} finally {
+  await browser.close()
+}
