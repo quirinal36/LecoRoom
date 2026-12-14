@@ -1,6 +1,6 @@
 # 렛츠코딩라운지
 
-전북 혁신도시 AI 실습실 두 곳의 대관 시스템. 운영 주소는 **https://room.letscoding.kr**이다. React와 TypeScript로 만든 화면과 Hono API를 하나의 Cloudflare Worker에서 제공한다. 예약과 인증은 D1에 저장한다.
+전북 혁신도시 AI 실습실 두 곳의 [대관 예약 사이트](https://room.letscoding.kr/)다. React와 TypeScript로 만든 화면과 Hono API를 하나의 Cloudflare Worker에서 제공한다. 예약과 인증은 D1에 저장한다.
 
 ## 로컬 실행
 
@@ -51,12 +51,22 @@ npm run test:browser
 
 ## Cloudflare 운영 설정
 
-[Wrangler 설정](wrangler.jsonc)에 운영 도메인과 정적 파일, API 우선 처리, 5분 주기 작업을 선언했다. `workers.dev`와 미리보기 URL은 껐다. 원격 배포 전 [D1](https://developers.cloudflare.com/d1/get-started/)과 [사용자 지정 도메인](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)을 확인한다.
+[Wrangler 설정](wrangler.jsonc)에 운영 주소 `room.letscoding.kr`, 정적 파일, API 우선 처리, 5분 주기 작업을 선언했다. Worker 이름은 `leco-room`이며 바인딩 `DB`는 같은 이름의 운영 D1을 가리킨다. 로컬 데이터는 운영으로 복사하지 않는다.
 
-1. `letscoding.kr` 영역을 관리하는 계정에서 새 DB가 필요하면 `npx wrangler d1 create leco-room`을 실행한다. 기존 DB가 있다면 해당 ID를 사용한다. `wrangler.jsonc`의 0으로 채운 `database_id`를 실제 UUID로 바꾸고 바인딩 이름 `DB`는 유지한다.
-2. `npx wrangler d1 migrations apply DB --remote`로 원격 스키마를 적용한다. 로컬 테스트 데이터는 복사하지 않는다.
-3. [.dev.vars.example](.dev.vars.example)의 변수명을 참고해 [Workers Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)로 운영 값을 등록한다. 예를 들어 `npx wrangler secret put BETTER_AUTH_SECRET`을 실행하고 긴 무작위 비밀값을 입력한다. `LOCAL_DEMO`는 운영에 설정하지 않는다.
-4. 아래 외부 서비스와 운영 정책을 확인하고 `npm run check`를 통과한 버전을 `npm run deploy`로 배포한다. 이 명령은 실제 Worker와 도메인에 변경을 가한다.
+### GitHub 자동 배포
+
+[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/)의 Git 연결은 Cloudflare 대시보드에서 관리한다. 대상은 [quirinal36/LecoRoom](https://github.com/quirinal36/LecoRoom)의 `master` 브랜치다.
+
+| 항목 | 설정 |
+| --- | --- |
+| 루트 | 저장소 최상위, `/` |
+| Node.js | [.node-version](.node-version) |
+| 빌드 | `npm run build:ci`로 단위 테스트, 타입 검사, Vite 빌드 |
+| 운영 배포 | `npm run deploy:ci`로 미적용 D1 마이그레이션 실행 후 Worker 배포 |
+
+스키마 변경은 배포 직전 적용되므로 직전 Worker도 동작하도록 호환성을 유지한다. 배포 후 `npm run test:live`로 웹 자산, [일정 API](https://room.letscoding.kr/api/snapshot), 운영 환경의 데모 비활성화와 비회원 주문 조회 차단을 확인한다. 수동 복구가 필요하면 `npm run check`로 검증한 뒤 `npm run deploy`를 실행한다.
+
+[.dev.vars.example](.dev.vars.example)의 변수명을 참고해 런타임 키는 [Workers Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)로 등록한다. 예를 들어 `npx wrangler secret put BETTER_AUTH_SECRET`을 실행하고 긴 무작위 비밀값을 입력한다. `LOCAL_DEMO`는 운영에 설정하지 않는다.
 
 ### 로그인
 
