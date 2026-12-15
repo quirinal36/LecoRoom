@@ -127,6 +127,7 @@ export function Guide({ close }: { close: () => void }) {
         </p>
       </div>
       <p>영상 편집, AI 음악 생성, Blender 3D 작업, Unity와 Roblox를 활용한 게임 제작 실습이 가능합니다.</p>
+      <p>실습실 장비는 대관료에 포함되어 추가 비용이 없습니다. 장비만 따로 대여할 수는 없습니다.</p>
       <h3>호실별 대관료</h3>
       <table>
         <thead>

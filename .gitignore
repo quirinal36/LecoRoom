@@ -6,6 +6,11 @@ dist/
 .env*
 !.env.example
 test-results/
+# Private reference photos, floor plan and local editor backup
+/room_imgs/
+/301-cameras.json
+output/301-mapper.html
+output/301-tour.html
 *.log
 *.tsbuildinfo
 .DS_Store

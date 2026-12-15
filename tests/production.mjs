@@ -66,7 +66,7 @@ const post = (path, body, sender = origin) =>
   })
 try {
   const db = await mf.getD1Database('DB')
-  for (const file of ['0001_auth', '0002_booking']) {
+  for (const file of ['0001_auth', '0002_booking', '0003_tour']) {
     const sql = readFileSync('migrations/' + file + '.sql', 'utf8').replace(/^--.*$/gm, '')
     const statements = sql
       .split(/;(?=\s*(?:CREATE|$))/)
@@ -76,6 +76,8 @@ try {
   }
   const data = await (await mf.dispatchFetch(origin + '/api/snapshot')).json()
   assert.equal(data.demo, false)
+  assert.equal(await (await mf.dispatchFetch(origin + '/api/tour')).json(), null)
+  assert.equal((await post('/admin/tour', {})).status, 401)
   assert.equal((await post('/local-login', {})).status, 404)
   assert.equal((await post('/orders', {})).status, 401)
   assert.equal((await post('/quotes', {}, 'https://example.org')).status, 403)
@@ -113,6 +115,30 @@ try {
   const signedIn = await (await mf.dispatchFetch(origin + '/api/snapshot', { headers: { cookie } })).json()
   assert.equal(signedIn.me?.name, '테스트회원')
   assert.equal(signedIn.me?.admin, false)
+  assert.equal((await post('/admin/tour', {})).status, 403)
+  // Use a separate loopback-only demo session and the in-memory database.
+  const local = 'http://127.0.0.1:8787'
+  const send = (path, body, session = '') =>
+    mf.dispatchFetch(local + '/api/' + path, {
+      method: 'POST',
+      headers: { Origin: local, 'Content-Type': 'application/json', cookie: session },
+      body: JSON.stringify(body),
+    })
+  const demo = cookies(await send('local-login', {}))
+  const { tsImport } = await import('tsx/esm/api')
+  const { initial, publicTour } = await tsImport('../src/mapper/project.ts', import.meta.url)
+  const layout = publicTour(initial)
+  assert.equal((await send('admin/tour', initial, demo)).status, 400)
+  assert.equal((await send('admin/tour', { ...layout, cameras: [] }, demo)).status, 400)
+  assert.equal((await send('admin/tour', layout, demo)).status, 200)
+  layout.furniture[0].info = '운영자 수정'
+  layout.furniture[0].image = 'data:image/png;base64,' + 'A'.repeat(70000)
+  assert.equal((await send('admin/tour', layout, demo)).status, 200)
+  assert.equal((await send('admin/blocks', layout, demo)).status, 413)
+  assert.deepEqual(await (await mf.dispatchFetch(origin + '/api/tour')).json(), layout)
+  console.log(
+    'PASS visitor read, admin-only tour publication, rejection of private backups and endpoint limits',
+  )
   const date = new Date(signedIn.now + 86400000 * 6 + 9 * 3600000)
   const day = date.toISOString().slice(0, 10)
   const amount = [0, 6].includes(date.getUTCDay()) ? 594000 : 660000

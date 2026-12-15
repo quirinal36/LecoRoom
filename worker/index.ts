@@ -11,6 +11,8 @@ import { makePDF } from './pdf'
 import { getQuote, limit, newQuote, sendQuote } from './quotes'
 import { conflict, expire, hold, orders, taken } from './store'
 import { checkout, confirmation, slot } from './validation'
+import { tourSchema } from '../src/mapper/project'
+import { maxTourBytes } from '../src/mapper/furniture'
 
 const app = new Hono<Bindings>().basePath('/api')
 app.onError((err, c) => {
@@ -20,9 +22,11 @@ app.onError((err, c) => {
   console.error(c.req.method, err.name)
   return c.json({ error: '처리 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
 })
-app.use(
-  '*',
-  bodyLimit({ maxSize: 64000, onError: (c) => c.json({ error: '입력한 정보가 너무 깁니다.' }, 413) }),
+app.use('*', (c, next) =>
+  bodyLimit({
+    maxSize: c.req.path === '/api/admin/tour' ? maxTourBytes : 64000,
+    onError: (c) => c.json({ error: '입력한 정보가 너무 깁니다.' }, 413),
+  })(c, next),
 )
 app.use('*', async (c, next) => {
   const url = new URL(c.req.url)
@@ -73,6 +77,22 @@ app.get('/snapshot', async (c) => {
   } satisfies Snapshot)
 })
 
+app.get('/tour', async (c) => {
+  const row = await c.env.DB.prepare("SELECT content FROM space_tour WHERE room = '301'").first<{
+    content: string
+  }>()
+  return c.json(row ? JSON.parse(row.content) : null)
+})
+app.post('/admin/tour', async (c) => {
+  admin(c)
+  const content = tourSchema.parse(await c.req.json())
+  await c.env.DB.prepare(
+    "INSERT INTO space_tour (room, content, updated_at) VALUES ('301', ?, ?) ON CONFLICT(room) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at",
+  )
+    .bind(JSON.stringify(content), Date.now())
+    .run()
+  return c.json({ ok: true })
+})
 app.post('/quotes', newQuote)
 app.get('/quotes/:id', async (c) => c.json(await getQuote(c, c.req.param('id'))))
 app.get('/quotes/:id/pdf', async (c) => {

@@ -62,7 +62,7 @@ export function Slots({
       {rooms.map((room) => {
         const n = items.find((l) => l.day === day && l.room === room)?.people ?? count[room]
         return (
-          <div key={room} className="room">
+          <div key={room} className="room" id={'room-' + room} tabIndex={-1}>
             <div className="row roomHead">
               <div className="roomName">
                 <b>{room}실</b>

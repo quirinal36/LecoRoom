@@ -214,6 +214,41 @@ h1 {
 .hero button:hover {
   background: #ffffff38;
 }
+.hero .open-tour {
+  color: #1946cc;
+  background: white;
+  margin-right: 8px;
+}
+.hero .open-tour:hover {
+  background: #e2eeff;
+}
+.tour-loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  padding: 20px;
+  text-align: center;
+  background: #eef4ffed;
+  color: #1c46d7;
+  font-weight: 650;
+  z-index: 30;
+}
+.tour-loading button {
+  background: white;
+  border-radius: 10px;
+  padding: 10px 16px;
+}
+.room:focus {
+  outline: 3px solid #92b1fc;
+  outline-offset: 4px;
+  border-radius: 9px;
+}
+.board:focus {
+  outline: none;
+}
 .art {
   position: absolute;
   right: 3%;
@@ -1222,6 +1257,8 @@ thead {
   }
   .heroText {
     padding: 17px 18px;
+    display: grid;
+    justify-items: start;
   }
   .hero p {
     display: none;
@@ -1232,12 +1269,14 @@ thead {
     line-height: 1.18;
   }
   .art {
-    height: 76%;
-    right: -8%;
-    bottom: -2%;
+    height: clamp(100px, 32vw, 146px);
+    right: -5%;
+    bottom: 9%;
   }
   .hero button {
-    margin-top: 12px;
+    margin-top: 7px;
+    justify-content: center;
+    min-width: 119px;
     font-size: 12px;
   }
   .dialogBody {

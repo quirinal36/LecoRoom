@@ -1,0 +1,127 @@
+import * as T from 'three'
+import type { Fixture } from './furniture'
+
+// Parts are fractions of the editable bounding box in local X, floor Y and height.
+// A single coloured instance buffer serves every workstation and its accessories.
+export function models(items: Fixture[]) {
+  const parts: { id: string; matrix: T.Matrix4; color: number }[] = []
+  const charcoal = 0x222b3a,
+    metal = 0x596575,
+    black = 0x131b29,
+    wood = 0xd5a269,
+    white = 0xfaf8f1,
+    blue = 0x2563b8
+  const sides = [-1, 1]
+  for (const f of items) {
+    const { width: w, height: h, depth: d } = f
+    const parent = new T.Matrix4().makeRotationY((-f.angle * Math.PI) / 180).setPosition(f.x, f.z, f.y)
+    function part(x: number, y: number, z: number, a: number, b: number, c: number, color: number) {
+      const m = new T.Matrix4().makeScale(w * a, h * c, d * b).setPosition(x * w, (z + c / 2) * h, y * d)
+      parts.push({ id: f.id, matrix: parent.clone().multiply(m), color })
+    }
+    function screen(bottom: number, height: number, depth: number) {
+      part(0, 0, bottom, 1, depth, height, black)
+      part(0.4, depth * 0.54, bottom + height * 0.025, 0.035, 0.03, height * 0.016, 0x57fdcc)
+    }
+    switch (f.kind) {
+      case 'bench':
+      case 'table':
+      case 'desk': {
+        const pc = f.kind === 'desk'
+        part(0, 0, 0.93, 1, 1, 0.055, wood)
+        part(0, 0, 0.985, 1, 1, 0.015, pc ? 0x333d4e : 0xebc591)
+        for (const sign of sides) {
+          for (const t of sides) part(sign * 0.445, t * 0.39, 0.02, 0.038, 0.072, 0.91, charcoal)
+          part(sign * 0.445, 0, 0, 0.05, 0.89, 0.055, black)
+        }
+        part(0, -0.37, 0.64, 0.88, 0.048, 0.24, pc ? charcoal : wood)
+        if (pc) {
+          part(0.02, 0.235, 1, 0.77, 0.4, 0.006, 0xc65550)
+          part(0.02, 0.235, 1.006, 0.75, 0.37, 0.006, 0x121929)
+          part(-0.095, 0.22, 1.013, 0.46, 0.21, 0.018, metal)
+          for (let i = 0; i < 4; i++) part(-0.095, 0.15 + i * 0.047, 1.031, 0.44, 0.032, 0.007, black)
+          for (let i = 0; i < 12; i++) part(-0.28 + i * 0.034, 0.196, 1.038, 0.004, 0.134, 0.001, metal)
+          part(0.29, 0.22, 1.013, 0.07, 0.14, 0.045, metal)
+        }
+        break
+      }
+      case 'chair':
+        part(0, 0.01, 0.44, 0.94, 0.88, 0.1, 0x384658)
+        part(0, 0.43, 0.57, 0.93, 0.13, 0.41, charcoal)
+        part(0, 0.35, 0.62, 0.79, 0.04, 0.29, 0x354052)
+        for (const s of sides) {
+          part(s * 0.39, 0.39, 0.45, 0.05, 0.06, 0.52, black)
+          part(s * 0.46, 0, 0.46, 0.05, 0.06, 0.22, metal)
+          part(s * 0.46, 0.02, 0.66, 0.08, 0.59, 0.04, black)
+          part(s * 0.42, 0, 0, 0.09, 0.1, 0.08, black)
+          part(0, s * 0.42, 0, 0.09, 0.1, 0.08, black)
+          part(0, 0, 0.06, s > 0 ? 0.94 : 0.09, s > 0 ? 0.09 : 0.94, 0.055, charcoal)
+        }
+        part(0, 0, 0.11, 0.105, 0.105, 0.34, metal)
+        break
+      case 'monitor':
+        part(0, 0, 0, 0.4, 1, 0.045, charcoal)
+        part(0, -0.22, 0.04, 0.09, 0.25, 0.55, metal)
+        screen(0.2, 0.8, 0.23)
+        break
+      case 'pc':
+        part(0, 0, 0, 1, 0.96, 1, black)
+        part(0, 0.485, 0.04, 0.87, 0.03, 0.92, charcoal)
+        for (let i = 0; i < 7; i++) part(0, 0.503, 0.11 + i * 0.07, 0.64, 0.016, 0.027, black)
+        part(0.26, 0.505, 0.85, 0.16, 0.02, 0.045, 0x44e7cf)
+        break
+      case 'display':
+        for (const s of sides) {
+          part(s * 0.31, 0, 0, 0.07, 1, 0.045, charcoal)
+          part(s * 0.24, 0, 0.04, 0.03, 0.15, 0.63, metal)
+        }
+        part(0, 0, 0.28, 0.64, 0.61, 0.03, charcoal)
+        screen(0.52, 0.48, 0.19)
+        break
+      case 'board':
+        part(0, 0, 0, 1, 0.72, 1, metal)
+        part(0, 0.38, 0.026, 0.97, 0.06, 0.95, white)
+        part(0, 0.43, 0.02, 0.88, 0.15, 0.022, metal)
+        for (const s of sides) part(0.24 * s, 0.46, 0.042, 0.075, 0.07, 0.012, s > 0 ? blue : 0xba3c37)
+        break
+      case 'shelf':
+        part(0, -0.46, 0, 1, 0.08, 1, 0x926342)
+        for (const s of sides) part(0.48 * s, 0, 0, 0.04, 1, 1, wood)
+        for (let i = 0; i <= 4; i++) {
+          part(0, 0, i * 0.24, 0.97, 1, 0.04, wood)
+          if (i < 4)
+            for (let j = 0; j < 9 - i; j++)
+              part(
+                -0.414 + j * 0.087,
+                0,
+                0.04 + i * 0.24,
+                0.077,
+                0.8,
+                0.13 + 0.025 * ((j + i) % 3),
+                [metal, 0x58838d, white, 0xdc8554, blue][(j + 2 * i) % 5],
+              )
+        }
+        break
+      case 'projector':
+        part(0, 0, 0.44, 0.17, 0.2, 0.56, metal)
+        part(0, 0, 0, 1, 0.96, 0.45, white)
+        part(-0.25, 0.49, 0.1, 0.27, 0.06, 0.24, black)
+        break
+      default:
+        part(0, 0, 0, 1, 1, 1, 0x99b6c4)
+    }
+  }
+  const mesh = new T.InstancedMesh(
+    new T.BoxGeometry(),
+    new T.MeshStandardMaterial({ roughness: 0.78 }),
+    parts.length,
+  )
+  mesh.userData.ids = parts.map((p) => p.id)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  parts.forEach(({ matrix, color }, i) => {
+    mesh.setMatrixAt(i, matrix)
+    mesh.setColorAt(i, new T.Color(color))
+  })
+  return mesh
+}

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   CalendarCheck2,
+  Box,
   CheckCircle2,
   ChevronRight,
   CircleUserRound,
@@ -34,6 +35,16 @@ import { CheckoutForm, CompanyForm, DetailRows, MailForm, QuoteSheet } from './F
 import { Dialog, Guide, History, Login } from './Dialogs'
 import Workstation from './Workstation'
 import './style.css'
+const BookingTour = lazy(() =>
+  import('./tour/BookingTour').catch(() => ({
+    default: ({ close }: { close: () => void }) => (
+      <div className="tour-loading" role="alert">
+        투어를 불러오지 못했습니다. 선택한 일정은 유지됩니다.
+        <button onClick={close}>예약 화면으로 돌아가기</button>
+      </div>
+    ),
+  })),
+)
 
 const titles = {
   guide: '공간 및 요금 안내',
@@ -63,6 +74,7 @@ const readCart = (): Picked[] => {
   }
 }
 function App() {
+  const [tour, setTour] = useState(location.hash === '#tour')
   const [v, setV] = useState<Snapshot>(),
     [day, setDay] = useState('')
   const [items, setItems] = useState<Picked[]>(readCart),
@@ -210,6 +222,17 @@ function App() {
     setMenu(false)
     show('guide')
   }
+  function exitTour(target?: string) {
+    setTour(false)
+    if (location.hash === '#tour') history.replaceState(null, '', location.pathname + location.search)
+    refresh()
+    if (target)
+      requestAnimationFrame(() => {
+        const el = document.getElementById(target)
+        el?.focus({ preventScroll: true })
+        el?.scrollIntoView({ block: 'center' })
+      })
+  }
   const book = () => requireLogin('checkout')
   const historyView = () => requireLogin('my')
   return (
@@ -255,6 +278,10 @@ function App() {
             </span>
             <h1>AI 실습실 대관 예약</h1>
             <p>영상 편집부터 3D 게임 제작까지, 1인 1PC로 실습하세요.</p>
+            <button className="open-tour" onClick={() => setTour(true)}>
+              <Box size={16} />
+              3D 공간 투어
+            </button>
             <button onClick={guide}>
               공간 및 요금 보기 <ChevronRight size={16} />
             </button>
@@ -267,7 +294,7 @@ function App() {
             <button onClick={() => setAlert('')}>닫기</button>
           </div>
         )}
-        <div className="board" id="reserve">
+        <div className="board" id="reserve" tabIndex={-1}>
           <Calendar v={v} day={day} onDay={setDay} items={items} />
           <Slots v={v} day={day} items={items} change={change} />
           <Summary
@@ -300,6 +327,22 @@ function App() {
         <span>주식회사 렛츠코딩　·　렛츠코딩라운지</span>
         {v.demo && <span>로컬 테스트 환경</span>}
       </footer>
+      {tour && !modal && (
+        <Suspense
+          fallback={
+            <div className="tour-loading" role="status">
+              301호를 불러오는 중…
+              <button onClick={() => exitTour()}>닫기</button>
+            </div>
+          }
+        >
+          <BookingTour
+            admin={!!v.me?.admin}
+            close={() => exitTour()}
+            reserve={(room) => exitTour(room ? 'room-' + room : 'reserve')}
+          />
+        </Suspense>
+      )}
       {modal && (
         <Dialog key={modal} title={titles[modal]} close={close}>
           {modal === 'guide' && <Guide close={close} />}
