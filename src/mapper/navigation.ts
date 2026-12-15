@@ -52,31 +52,31 @@ export function walkObstacles({
 }
 
 // Resolve only the normal component of a collision, allowing wall sliding.
-function contact(p: Point, b: Obstacle) {
+function contact(p: Point, b: Obstacle, clearance = radius) {
   const x = (p.x - b.x) * b.c + (p.y - b.y) * b.s
   const y = (p.y - b.y) * b.c - (p.x - b.x) * b.s
   const dx = x - clamp(x, -b.half, b.half),
     dy = y - clamp(y, -b.across, b.across)
   const d2 = dx * dx + dy * dy
-  if (d2 >= radius * radius - 1e-10) return
-  const scale = radius / Math.sqrt(d2 || 1) - 1
+  if (d2 >= clearance * clearance - 1e-10) return
+  const scale = clearance / Math.sqrt(d2 || 1) - 1
   return { x: (dx * b.c - dy * b.s) * scale, y: (dx * b.s + dy * b.c) * scale }
 }
 
-function clear(p: Point, obstacles: Obstacle[]) {
-  return inside(p) && !obstacles.some((b) => contact(p, b))
+export function walkClear(p: Point, obstacles: Obstacle[], margin = 0) {
+  return inside(p) && !obstacles.some((b) => contact(p, b, radius + margin))
 }
 
 // A confirmed camera can sit in a wall after a floor-plan edit. Find the
 // nearest usable start for the visitor without changing the camera record.
 export function walkStart(camera: Camera, obstacles: Obstacle[]): Camera {
-  if (clear(camera, obstacles)) return { ...camera }
+  if (walkClear(camera, obstacles)) return { ...camera }
   for (let ring = 1; ring <= 100; ring++) {
     const distance = ring * 0.04
     for (let i = 0; i < 64; i++) {
       const a = (i * Math.PI) / 32
       const point = { x: camera.x + Math.cos(a) * distance, y: camera.y + Math.sin(a) * distance }
-      if (clear(point, obstacles)) return { ...camera, ...point }
+      if (walkClear(point, obstacles)) return { ...camera, ...point }
     }
   }
   return { ...camera }
@@ -117,7 +117,7 @@ export function walkStep(camera: Camera, obstacles: Obstacle[], keys: ReadonlySe
       }
       if (!hit) break
     }
-    if (!clear(p, obstacles)) break
+    if (!walkClear(p, obstacles)) break
     next.x = p.x
     next.y = p.y
   }

@@ -7,6 +7,7 @@ export function useWalk(
   source: Camera,
   paused: boolean,
   escapeResets = true,
+  onMove?: () => void,
 ) {
   const obstacles = useMemo(() => walkObstacles(project), [project])
   const origin = useMemo(() => walkStart(source, obstacles), [source, obstacles])
@@ -14,6 +15,8 @@ export function useWalk(
   const [pressed, setPressed] = useState(new Set<Motion>())
   const input = useRef<(key: string, motion?: Motion) => void>(() => {})
   const reset = useRef(() => {})
+  const move = useRef(onMove)
+  move.current = onMove
 
   useLayoutEffect(() => setPose(origin), [origin])
   useLayoutEffect(() => {
@@ -33,6 +36,7 @@ export function useWalk(
       frame = requestAnimationFrame(tick)
     }
     function press(key: string, motion?: Motion) {
+      if (motion && motion !== 'fast') move.current?.()
       if (motion) held.set(key, motion)
       else if (!held.delete(key)) return
       actions = new Set(held.values())

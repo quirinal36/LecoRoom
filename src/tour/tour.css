@@ -163,8 +163,7 @@ dialog.vt {
   opacity: 0.55;
   z-index: -1;
 }
-.vt-world canvas,
-.vt-plan {
+.vt-world canvas {
   width: 100%;
   height: 100%;
   display: block;
@@ -174,12 +173,21 @@ dialog.vt {
 .vt-world canvas:active {
   cursor: grabbing;
 }
-.vt .vt-plan {
-  padding: 64px 12px;
-  cursor: default;
+.vt .vt-fallback {
+  height: 100%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 58px 22px 12px;
+  text-align: center;
+  color: #435a80;
 }
-.vt .drawing {
-  letter-spacing: 0;
+.vt .vt-fallback .lucide {
+  width: 36px;
+  height: 36px;
+  color: var(--blue);
+  margin-bottom: 6px;
 }
 .vt .vt-areas,
 .vt .vt-reset,
@@ -187,7 +195,7 @@ dialog.vt {
 .vt .vt-pad button,
 .vt .vt-rise,
 .vt .vt-location,
-.vt .vt-mini {
+.vt .vt-guide {
   position: absolute;
   border-radius: 12px;
   background: #ffffffef;
@@ -242,11 +250,20 @@ dialog.vt {
   top: 82px;
   padding: 8px 14px;
 }
-.vt .vt-mini {
+.vt .vt-guide {
   right: 20px;
   top: 82px;
-  width: clamp(144px, 14vw, 220px);
-  padding: 4px;
+  padding: 9px 14px;
+  overflow: hidden;
+  font-size: 13px;
+  color: #1b4ed7;
+}
+.vt .vt-guide span {
+  position: absolute;
+  height: 3px;
+  inset: auto 0 0;
+  background: var(--blue);
+  transform-origin: left;
 }
 .vt .vt-pad,
 .vt .vt-rise {
@@ -640,8 +657,9 @@ dialog.vt {
     height: 40px;
     font-size: 14px;
   }
-  .vt .vt-mini {
-    width: 106px;
+  .vt .vt-guide {
+    font-size: 12px;
+    padding: 6px 10px;
     top: 54px;
     right: 10px;
   }
@@ -664,9 +682,6 @@ dialog.vt {
     max-width: 79%;
     white-space: normal;
     width: max-content;
-  }
-  .vt .vt-plan {
-    padding: 42px 0;
   }
   .vt .vt-pad button {
     height: 39px;
@@ -692,7 +707,6 @@ dialog.vt {
   .vt .vt-cards {
     display: grid;
   }
-  .vt .vt-mini,
   .vt .vt-tip {
     display: none;
   }

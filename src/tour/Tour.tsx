@@ -12,11 +12,12 @@ import {
   Cpu,
   Footprints,
   Layers,
-  Map as PlanIcon,
   MapPin,
   Maximize,
   Monitor,
   MousePointer2,
+  Pause,
+  Play,
   RotateCcw,
   RotateCw,
   Users,
@@ -25,18 +26,15 @@ import {
 import { capacity, type Room } from '../lib/booking'
 import { type Camera, type TourData } from '../mapper/project'
 import { type Fixture, kinds, types } from '../mapper/furniture'
-import { Drawing, Cone } from '../mapper/Drawing'
-import { Symbols } from '../mapper/Symbols'
 import { createScene } from '../mapper/scene'
-import { useWalk } from '../mapper/useWalk'
+import { useTourWalk } from './useTourWalk'
 import { walkArea, lookAround, walkStep } from '../mapper/navigation'
 import { entry, seatView, areas, roomOf, titleOf, contents, type Area } from './space'
 import './tour.css'
 
 const modes = [
-  ['model', '3D 전체', Box],
   ['walk', '직접 걷기', Footprints],
-  ['plan', '평면도', PlanIcon],
+  ['model', '3D 전체', Box],
 ] as const
 type Mode = (typeof modes)[number][0]
 const pad = [
@@ -59,21 +57,19 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
   const canvas = useRef<HTMLCanvasElement>(null)
   const scene = useRef<ReturnType<typeof createScene> | null>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const [mode, setMode] = useState<Mode>('model')
+  const [mode, setMode] = useState<Mode>('walk')
   const [failed, setFailed] = useState(false)
   const [origin, setOrigin] = useState(() => entry(data.layout, '로비'))
   const [focus, setFocus] = useState<Area | null>(null)
   const [id, setId] = useState('')
   const [seated, sit] = useState<Camera | null>(null)
-  const walking = mode === 'walk'
-  const { pose, setPose, pressed, input, obstacles, reset } = useWalk(
-    data,
-    origin,
-    !walking || !!seated,
-    false,
-  )
+  const walking = mode === 'walk' && !failed
+  const { pose, setPose, pressed, input, obstacles, reset, interrupt, toggle, playback, progress } =
+    useTourWalk(data, origin, walking && !seated)
   const camera = seated ?? pose
   const current = walkArea(data.layout, camera)
+  const corridor =
+    walking && current === '로비' && camera.x >= data.layout.left && camera.y >= data.layout.bottom
   const selected = useMemo(() => data.furniture.find((f) => f.id === id), [id, data])
   const area = selected ? walkArea(data.layout, selected) : walking ? current : focus
   const room = area ? roomOf(area) : undefined
@@ -86,6 +82,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
   const pc = peers.find((f) => f.kind === 'pc')
   const drag = useRef<{ x: number; y: number; lastX: number; lastY: number; moved: boolean } | null>(null)
   function choose(f?: Fixture) {
+    interrupt()
     setId(f?.id ?? '')
     if (f) setFocus(walkArea(data.layout, f))
   }
@@ -99,10 +96,11 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
     }
   }
   function change(next: Mode) {
+    interrupt()
     sit(null)
     setId('')
     setFocus(null)
-    if (next === 'walk') setOrigin(entry(data.layout, area ?? '로비'))
+    if (next === 'walk' && !walking) setOrigin(entry(data.layout, area ?? '로비'))
     setMode(next)
   }
   useLayoutEffect(() => {
@@ -111,11 +109,12 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
     return () => el.close()
   }, [])
   useLayoutEffect(() => {
-    if (mode === 'plan') return
+    if (failed) return
     const el = canvas.current!
     function fallback() {
+      interrupt()
       setFailed(true)
-      setMode('plan')
+      setFocus(null)
       sit(null)
     }
     el.addEventListener('webglcontextlost', fallback)
@@ -132,7 +131,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
       scene.current = null
       drag.current = null
     }
-  }, [mode, data, walking])
+  }, [mode, data, walking, failed, interrupt])
   useLayoutEffect(() => {
     if (walking) scene.current?.update([], camera)
   }, [mode, camera, walking, data])
@@ -146,14 +145,13 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
     if (walking && !seated) setId('')
   }, [current])
   const sign = room && area !== '방 2 창고' ? room : null
-  const icon =
-    mode === 'plan'
-      ? '평면도에서 집기를 선택하세요'
-      : walking
-        ? seated
-          ? '드래그로 자리 둘러보기'
-          : '방향키로 이동 · 드래그로 시선 조정'
-        : '드래그로 회전 · 휠로 확대 · 집기를 눌러 상세 보기'
+  const icon = walking
+    ? seated
+      ? '드래그로 자리 둘러보기'
+      : playback === 'playing'
+        ? '방향키를 누르거나 화면을 끌어 직접 이동'
+        : '방향키로 이동 · 드래그로 시선 조정'
+    : '드래그로 회전 · 휠로 확대 · 집기를 눌러 상세 보기'
   const rooms = ['방 3', '방 2'] as const
   const seats = useMemo(() => list.filter((f) => f.kind === 'chair'), [list])
   function takeSeat(chair: Fixture) {
@@ -187,8 +185,8 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
             {modes.map(([m, label, Icon]) => (
               <button
                 key={m}
-                aria-pressed={mode === m}
-                disabled={failed && m !== 'plan'}
+                aria-pressed={!failed && mode === m}
+                disabled={failed}
                 onClick={() => change(m)}
               >
                 <Icon />
@@ -207,16 +205,17 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
         <div className="vt-world">
           <div className="vt-areas" aria-label="공간 바로가기">
             {areas.map((a) => (
-              <button key={a} aria-pressed={a === area} onClick={() => jump(a)}>
+              <button key={a} aria-pressed={a === area && (!corridor || !!selected)} onClick={() => jump(a)}>
                 {titleOf(a)}
               </button>
             ))}
           </div>
-          {mode === 'plan' ? (
-            <svg className="vt-plan" viewBox="-.6 -.6 14.8 10.5" aria-label="집기 평면도">
-              <Drawing project={data} compact editing={false} scale={53} furnished />
-              <Symbols items={data.furniture} chosen={peers.map((f) => f.id)} select={choose} />
-            </svg>
+          {failed ? (
+            <div className="vt-fallback" role="status">
+              <Monitor />
+              <b>이 환경에서는 3D를 표시할 수 없어요.</b>
+              공간을 선택해 좌석 수와 장비 정보를 확인하세요.
+            </div>
           ) : (
             <canvas
               key={mode}
@@ -224,6 +223,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
               ref={canvas}
               onPointerDown={(e) => {
                 if (e.button !== 0) return
+                if (walking) interrupt()
                 if (!e.isPrimary) {
                   drag.current = null
                   return
@@ -264,19 +264,46 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
           )}
           {walking && (
             <>
-              <div className="vt-location">
+              <div className="vt-location" role="status">
                 <MapPin />
-                {titleOf(current)}
-                {seated ? ' · 앉은 시점' : ''}
+                {corridor ? '복도' : titleOf(current)}
+                {seated ? ' · 앉은 시점' : playback === 'finished' ? ' · 투어 완료' : ''}
               </div>
-              <svg viewBox="-.5 -.5 14.6 10.3" aria-label="현재 위치" className="vt-mini">
-                <Drawing project={data} compact editing={false} scale={31} furnished />
-                <Cone camera={camera} scale={30} />
-                <g transform={'translate(' + camera.x + ' ' + camera.y + ') rotate(' + camera.heading + ')'}>
-                  <circle r=".51" fill="#2557ee" stroke="white" strokeWidth=".08" />
-                  <path d="M0 -.32L.24 .24 0 .13 -.24 .24Z" fill="white" />
-                </g>
-              </svg>
+              {!seated && playback !== 'blocked' && (
+                <button
+                  className="vt-guide"
+                  onClick={() => {
+                    setId('')
+                    setFocus(null)
+                    toggle()
+                  }}
+                >
+                  {playback === 'playing' ? (
+                    <>
+                      <Pause />
+                      자동 투어 일시정지
+                    </>
+                  ) : playback === 'paused' ? (
+                    <>
+                      <Play />
+                      자동 투어 계속하기
+                    </>
+                  ) : playback === 'finished' ? (
+                    <>
+                      <RotateCcw />
+                      투어 다시 보기
+                    </>
+                  ) : (
+                    <>
+                      <Play />
+                      자동 투어 시작
+                    </>
+                  )}
+                  {(playback === 'playing' || playback === 'paused') && (
+                    <span style={{ transform: 'scaleX(' + progress + ')' }} />
+                  )}
+                </button>
+              )}
               {seated ? (
                 <button className="vt-rise" onClick={() => sit(null)}>
                   <Footprints />
@@ -297,7 +324,10 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
                       }}
                       onLostPointerCapture={(e) => input.current('touch' + e.pointerId)}
                       onClick={(e) => {
-                        if (e.detail === 0) setPose((p) => walkStep(p, obstacles, new Set([action]), 0.12))
+                        if (e.detail === 0) {
+                          interrupt()
+                          setPose((p) => walkStep(p, obstacles, new Set([action]), 0.12))
+                        }
                       }}
                     >
                       <Icon />
@@ -307,11 +337,13 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
               )}
             </>
           )}
-          <span className="vt-tip">
-            <MousePointer2 />
-            {failed ? '3D를 표시할 수 없어 평면도로 안내합니다.' : icon}
-          </span>
-          {mode !== 'plan' && !seated && (
+          {!failed && (
+            <span className="vt-tip">
+              <MousePointer2 />
+              {icon}
+            </span>
+          )}
+          {!failed && !seated && (
             <button
               className="vt-reset"
               aria-label="시점 초기화"
@@ -339,7 +371,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
               </div>
             )}
             <div className="vt-title">
-              {selected ? title(selected) : area ? roomTitle : 'AI 실습실'}
+              {selected ? title(selected) : corridor ? '복도' : area ? roomTitle : 'AI 실습실'}
               {!selected && sign && (
                 <span>
                   <Users />
@@ -406,7 +438,11 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
               <>
                 {!area ? (
                   <>
-                    <p>실습실을 선택해 들어가거나, 모형에서 좌석을 눌러 자리별 시야와 장비를 확인하세요.</p>
+                    <p>
+                      {failed
+                        ? '실습실별 정원과 장비 목록을 확인하세요.'
+                        : '실습실을 선택해 들어가거나, 모형에서 좌석을 눌러 자리별 시야와 장비를 확인하세요.'}
+                    </p>
                     <div className="vt-cards">
                       {rooms.map((a) => {
                         const count = contents(data, a).filter((f) => f.kind === 'pc').length
@@ -426,11 +462,19 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
                   </>
                 ) : (
                   <p>
-                    {sign
-                      ? '실습 좌석을 선택해 PC 사양과 자리에서 보이는 풍경을 확인하세요.'
-                      : area === '방 2 창고'
-                        ? 'B실 안쪽의 문 없는 통로로 연결되는 수납 공간입니다.'
-                        : '평면도와 3D 모형에서 집기의 위치를 확인하세요.'}
+                    {failed
+                      ? '집기를 선택하면 사양과 사용 안내가 표시됩니다.'
+                      : sign
+                        ? '실습 좌석을 선택해 PC 사양과 자리에서 보이는 풍경을 확인하세요.'
+                        : area === '방 2 창고'
+                          ? 'B실 안쪽의 문 없는 통로로 연결되는 수납 공간입니다.'
+                          : playback === 'playing'
+                            ? corridor
+                              ? '복도에서 A실과 B실로 들어갈 수 있어요.'
+                              : '로비에서 복도를 지나 A실을 둘러보고 B실 안쪽까지 걸어갑니다.'
+                            : playback === 'blocked'
+                              ? '통로가 막혀 자동 투어를 시작할 수 없어요. 위에서 공간을 선택하세요.'
+                              : '공간을 선택해 이동하거나 집기를 눌러 자세히 살펴보세요.'}
                   </p>
                 )}
                 {sign && seats.length > 0 && !failed && (

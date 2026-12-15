@@ -67,6 +67,7 @@ try {
   assert.equal(data.furniture.length, before.furniture.length - 1)
   await click('방문자 미리보기')
   await el('.vt canvas').waitFor()
+  await click('3D 전체')
   assert.match(await el('.vt-panel').innerText(), /PC 14대/)
   await click('투어 닫기')
   // Earlier local image requests belong to the private editor.
@@ -75,6 +76,27 @@ try {
   assert.doesNotMatch(standalone, /room_imgs|301-cameras\.json/)
   await p.goto(pathToFileURL('output/301-tour.html').href)
   await el('.vt canvas').waitFor()
+  const verifyNoPlan = async (page) => {
+    assert.equal(await page.locator('.vt-plan,.vt-mini,[aria-label="집기 평면도"]').count(), 0)
+    assert.doesNotMatch(await page.locator('.vt').innerText(), /평면도/)
+  }
+  await verifyNoPlan(p)
+  assert.equal(await el('.vt-tabs [aria-pressed=true]').innerText(), '직접 걷기')
+  assert.equal(await el('.vt-location').textContent(), '로비')
+  await click('자동 투어 일시정지')
+  const progress = () => el('.vt-guide span').getAttribute('style')
+  const paused = await progress()
+  await p.waitForTimeout(240)
+  assert.equal(await progress(), paused)
+  await click('자동 투어 계속하기')
+  await p.waitForTimeout(350)
+  assert.notEqual(await progress(), paused)
+  await p.keyboard.press('ArrowRight')
+  assert.equal(await el('.vt-guide').innerText(), '자동 투어 시작')
+  await click('자동 투어 시작')
+  await el('.vt canvas').click({ position: { x: 85, y: 175 } })
+  assert.equal(await el('.vt-guide').innerText(), '자동 투어 시작')
+  await click('3D 전체')
   await snap('tour-desktop')
   // A chair in the 3D overview. Hit-test the mesh, independent of the SVG plan.
   const bounds = await el('.vt canvas').boundingBox()
@@ -89,8 +111,9 @@ try {
     if (await el('.vt-detail').count()) break
   }
   assert.equal(await el('.vt-detail').count(), 1)
-  await click('평면도')
-  await el('.vt [data-fixture="A01-chair"]').click()
+  await click('A실')
+  await el('.vt-row').filter({ hasText: 'A01 의자' }).locator('summary').click()
+  await click('A01 의자')
   await click('이 자리에서 보기')
   await el('.vt-rise').waitFor()
   await snap('tour-seat')
@@ -101,17 +124,20 @@ try {
   await click('일어서기')
   await click('B실')
   assert.match(await el('.vt-title').innerText(), /12명/)
-  const heading = () => el('.vt-mini > g:last-child').getAttribute('transform')
-  const start = await heading()
+  const start = await el('.vt canvas').screenshot()
   await p.keyboard.down('ArrowRight')
   await p.waitForTimeout(250)
   await p.keyboard.up('ArrowRight')
-  assert.notEqual(await heading(), start)
+  assert.notDeepEqual(await el('.vt canvas').screenshot(), start)
   await snap('tour-walk')
   await p.setViewportSize({ width: 390, height: 844 })
   await click('3D 전체')
   await el('.vt-areas').getByText('A실', { exact: true }).tap()
   await el('.vt-location').waitFor()
+  await verifyNoPlan(p)
+  await el('.vt-guide').tap()
+  await el('.vt-pad button').first().tap()
+  assert.equal(await el('.vt-guide').innerText(), '자동 투어 시작')
   await snap('tour-mobile')
   assert.equal(
     requests.some((url) => url.startsWith('http')),
@@ -125,8 +151,16 @@ try {
     }
   })
   await fallback.goto(pathToFileURL('output/301-tour.html').href)
-  await fallback.locator('.vt-plan').waitFor()
-  await fallback.locator('[data-fixture=B01-pc]').click()
+  await fallback.locator('.vt-fallback').waitFor()
+  await verifyNoPlan(fallback)
+  await fallback.getByRole('button', { name: 'B실', exact: true }).click()
+  await fallback
+    .locator('.vt-row')
+    .filter({ hasText: 'B01 PC' })
+    .filter({ hasText: '12대' })
+    .locator('summary')
+    .click()
+  await fallback.getByRole('button', { name: 'B01 PC', exact: true }).click()
   assert.match(await fallback.locator('.vt-detail').innerText(), /AMD 3400/)
   await fallback.close()
 
@@ -147,6 +181,21 @@ try {
     const day = await el('.slots .date').innerText()
     assert.ok(original)
     await click('3D 공간 투어')
+    await el('.vt-guide').waitFor()
+    await verifyNoPlan(p)
+    const expected = ['로비', '복도', 'A실', '복도', 'B실', 'B실 · 투어 완료']
+    for (const name of expected)
+      await p.waitForFunction(
+        (label) => document.querySelector('.vt-location')?.textContent === label,
+        name,
+        { timeout: 30000 },
+      )
+    await snap('tour-finish')
+    const finish = await el('.vt canvas').screenshot()
+    await p.waitForTimeout(350)
+    assert.deepEqual(await el('.vt canvas').screenshot(), finish)
+    await click('투어 다시 보기')
+    assert.equal(await el('.vt-location').textContent(), '로비')
     await click('B실')
     assert.equal(await el('.vt-admin').count(), 0)
     await click('B실 예약 일정 보기')
@@ -163,6 +212,7 @@ try {
       buffer: Buffer.from(content),
     })
     await p.getByText('이 배치로 공개 투어 교체').waitFor()
+    await click('3D 전체')
     assert.match(await el('.vt-panel').innerText(), /PC 14대/)
     await click('미리보기 취소')
     await click('투어 닫기')
