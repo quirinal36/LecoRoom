@@ -1032,6 +1032,28 @@ footer p {
 body:has(dialog[open]) {
   overflow: hidden;
 }
+.paymentWait {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: white;
+  background: #0d1a3ea8;
+  backdrop-filter: blur(3px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .paymentWait svg {
+    animation: paymentSpin 1s linear infinite;
+  }
+}
+@keyframes paymentSpin {
+  to {
+    transform: rotate(1turn);
+  }
+}
 dialog {
   width: min(540px, calc(100vw - 32px));
   max-height: 90dvh;

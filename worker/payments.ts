@@ -14,8 +14,7 @@ type Payment = {
 }
 type Confirmation = { orderId: string; paymentKey: string; amount: number }
 
-// Toss issues two key sets: checkout/payment-window keys (gck, gsk) and per-service API keys (ck, sk).
-// Both work with the payment window, but a client key only pairs with the secret key of its own set.
+// The browser uses widgets for gck/gsk and the per-method payment API for ck/sk.
 export function tossMode(env: Env) {
   const pair = /^(test|live)_(g?)ck_/.exec(env.TOSS_CLIENT_KEY ?? '')
   if (!pair || !env.TOSS_SECRET_KEY?.startsWith(pair[1] + '_' + pair[2] + 'sk_')) return null
@@ -23,17 +22,30 @@ export function tossMode(env: Env) {
 }
 export const tossKey = (env: Env) => (tossMode(env) ? env.TOSS_CLIENT_KEY! : null)
 
-async function request(env: Env, id: string, body?: Confirmation): Promise<Payment | null> {
+// Only definite refusals release a slot. An already processed payment or a timeout needs a lookup.
+const declines = new Set([
+  'REJECT_CARD_COMPANY',
+  'REJECT_CARD_PAYMENT',
+  'REJECT_ACCOUNT_PAYMENT',
+  'EXCEED_MAX_PAYMENT_AMOUNT',
+  'EXCEED_MAX_ONE_DAY_AMOUNT',
+  'NOT_AVAILABLE_BANK',
+])
+
+// Both types of secret key support lookup by paymentKey. Widget keys cannot look up an orderId.
+async function request(env: Env, input: Confirmation | string): Promise<Payment | null> {
   if (!tossKey(env)) throw new BookingError('결제 설정을 확인해 주세요.', 503)
+  const body = typeof input === 'string' ? undefined : input
   try {
     const res = await fetch(
-      'https://api.tosspayments.com/v1/payments/' + (body ? 'confirm' : 'orders/' + id),
+      'https://api.tosspayments.com/v1/payments/' +
+        (typeof input === 'string' ? encodeURIComponent(input) : 'confirm'),
       {
         method: body ? 'POST' : 'GET',
         headers: {
           Authorization: 'Basic ' + btoa(env.TOSS_SECRET_KEY + ':'),
           'Content-Type': 'application/json',
-          ...(body && { 'Idempotency-Key': 'confirm-' + id }),
+          ...(body && { 'Idempotency-Key': 'confirm-' + body.orderId }),
         },
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(15000),
@@ -42,10 +54,7 @@ async function request(env: Env, id: string, body?: Confirmation): Promise<Payme
     if (res.ok) return await res.json<Payment>()
     if (body && res.status >= 400 && res.status < 500) {
       const { code } = await res.json<{ code: string }>()
-      // Only definite refusals free the inventory. In particular, an already
-      // processed payment and an ambiguous timeout must be looked up first.
-      if (['REJECT_CARD_COMPANY', 'EXCEED_MAX_PAYMENT_AMOUNT'].includes(code))
-        return { ...body, totalAmount: body.amount, status: 'ABORTED', method: '' }
+      if (declines.has(code)) return { ...body, totalAmount: body.amount, status: 'ABORTED', method: '' }
     }
   } catch {
     /* Ambiguous results must be reconciled before opening slots again. */
@@ -118,11 +127,11 @@ export async function confirm(env: Env, owner: string, input: Confirmation, demo
         totalAmount: row.amount,
         method: row.proof === 'card' ? '카드' : '계좌이체',
       }
-    : await request(env, row.id, input)
+    : await request(env, input)
   return settle(db, row, result)
 }
 
 export async function reconcile(env: Env, row: Row) {
-  if (row.demo || row.status !== 'confirming') return publicOrder(row)
-  return settle(env.DB, row, await request(env, row.id))
+  if (row.demo || row.status !== 'confirming' || !row.payment_key) return publicOrder(row)
+  return settle(env.DB, row, await request(env, row.payment_key))
 }

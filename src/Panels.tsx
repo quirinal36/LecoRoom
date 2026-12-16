@@ -225,7 +225,7 @@ export function Summary({
       </div>
       <div className="cartButtons">
         <button className="primary" disabled={disabled} onClick={book}>
-          예약하기 <ArrowRight size={18} />
+          예약 및 결제 <ArrowRight size={18} />
         </button>
         <button className="outline" disabled={disabled} onClick={quote}>
           <FileText size={17} />
@@ -245,7 +245,7 @@ export function Summary({
           견적서
         </button>
         <button className="primary" disabled={disabled} onClick={book}>
-          예약하기
+          예약·결제
         </button>
       </div>
     </section>

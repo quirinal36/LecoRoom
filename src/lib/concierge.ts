@@ -36,8 +36,8 @@ export type Effect =
   | { type: 'autotour' }
 // What a chip sends is read like a typed message, so chips and typing share one path.
 export type Chip = { label: string; send: string }
-// Dates or periods the visitor has named while the other half is still missing.
-export type Memo = { days: string[]; periods: Period[] }
+// Remember an explicit reservation request while collecting a date and time, in either order.
+export type Memo = { days: string[]; periods: Period[]; checkout?: boolean }
 // missed marks the answer given when the message was not understood.
 export type Turn = { say: string[]; chips: Chip[]; effects: Effect[]; memo: Memo; missed?: true }
 export type Context = { now: number; taken: string[]; items: Picked[]; memo: Memo }
@@ -142,7 +142,7 @@ const dayChips = (c: Context): Chip[] => [
   { label: '달력에서 고르기', send: '달력 보기' },
 ]
 const cartChips: Chip[] = [
-  { label: '예약하기', send: '예약 진행' },
+  { label: '예약·결제', send: '예약 진행' },
   { label: '견적서 받기', send: '견적서' },
   { label: '날짜 추가', send: '다른 날짜 추가' },
   { label: '선택 비우기', send: '선택 비우기' },
@@ -179,7 +179,7 @@ export function greet(c: Omit<Context, 'memo'>): Turn {
 }
 
 // Days with a period still to choose: one chip for each period that can be booked.
-function offer(days: string[], c: Context, lead: string[] = []): Turn {
+function offer(days: string[], c: Context, lead: string[] = [], checkout = false): Turn {
   const chips: Chip[] = []
   const shut: string[] = []
   for (const period of periods) {
@@ -214,11 +214,20 @@ function offer(days: string[], c: Context, lead: string[] = []): Turn {
     ],
     chips: [...chips, { label: '다른 날짜', send: '다른 날짜 추가' }],
     effects: [],
-    memo: { days, periods: [] },
+    memo: { days, periods: [], checkout },
   }
 }
 
-function add(days: string[], wanted: Period[], c: Context, lead: string[] = []): Turn {
+const checkoutGuide = '예약 정보와 금액을 확인해 주세요. 결제를 마치면 예약이 확정돼요.'
+function openCheckout(): Turn {
+  return {
+    say: [checkoutGuide],
+    chips: cartChips,
+    effects: [{ type: 'open', screen: 'checkout' }],
+    memo: blank,
+  }
+}
+function add(days: string[], wanted: Period[], c: Context, lead: string[], checkout: boolean): Turn {
   const keys = new Set(c.items.map(slotKey))
   const fresh: Slot[] = [],
     said = [...lead]
@@ -226,8 +235,9 @@ function add(days: string[], wanted: Period[], c: Context, lead: string[] = []):
     for (const day of days) {
       const slot = { day, room, period }
       const reason = unavailable(slot, c.now, c.taken)
-      if (keys.has(slotKey(slot))) said.push(topic(slotName(slot)) + ' 이미 담겨 있어요.')
-      else if (reason)
+      if (keys.has(slotKey(slot)) && !reason) {
+        if (!checkout) said.push(topic(slotName(slot)) + ' 이미 담겨 있어요.')
+      } else if (reason)
         said.push(
           closed.includes(period)
             ? topic(plan[period].name) + ' 현재 운영하지 않아요.'
@@ -237,6 +247,7 @@ function add(days: string[], wanted: Period[], c: Context, lead: string[] = []):
     }
   const notes = [...new Set(said)].slice(0, 4)
   if (!fresh.length) {
+    if (checkout && !notes.length && c.items.length) return openCheckout()
     const rest = offer(days, c, notes)
     return rest.memo.days.length ? rest : { ...rest, chips: c.items.length ? cartChips : rest.chips }
   }
@@ -245,10 +256,18 @@ function add(days: string[], wanted: Period[], c: Context, lead: string[] = []):
     fresh.length > 3
       ? spanLabel(fresh.map((s) => s.day).sort()) + ' 사이 ' + fresh.length + '건'
       : fresh.map((s) => slotName(s) + '(' + plan[s.period].hours + ')').join(', ')
+  // A partial match needs the visitor's review before proceeding.
+  const proceed = checkout && !notes.length
+  const effects: Effect[] = [{ type: 'add', slots: fresh }]
+  if (proceed) effects.push({ type: 'open', screen: 'checkout' })
   return {
-    say: [...notes, listed + ' 담았어요. ' + cartLine(items), '바로 예약을 진행할까요, 날짜를 더 고를까요?'],
+    say: [
+      ...notes,
+      listed + ' 담았어요. ' + cartLine(items),
+      proceed ? checkoutGuide : '바로 예약을 진행할까요, 날짜를 더 고를까요?',
+    ],
     chips: cartChips,
-    effects: [{ type: 'add', slots: fresh }],
+    effects,
     memo: blank,
   }
 }
@@ -271,7 +290,8 @@ export function respond(input: string, c: Context): Turn {
     effects,
     memo,
   })
-  const askDay = (lead: string) => turn([lead], dayChips(c), [], { days: [], periods: c.memo.periods })
+  const askDay = (lead: string, checkout = false) =>
+    turn([lead], dayChips(c), [], { days: [], periods: c.memo.periods, checkout })
   if (!text) return turn(['말씀해 주시면 도와드릴게요.'])
   if (/처음으로|초기화|다시 시작/.test(text)) return greet(c)
   if (/달력|캘린더/.test(text))
@@ -302,10 +322,22 @@ export function respond(input: string, c: Context): Turn {
   const { days, invalid, outside } = parseDays(text, c.now)
   const wanted = parsePeriods(text)
   const asking = /얼마|요금|가격|비용|가능|비어|있나|되나|\?/.test(text)
+  const requested =
+    /이대로|결제창|(?:예약|결제)\s*(진행|확정|완료|할게|할래|해\s*줘|해\s*주세요|하기|하고\s*싶|부탁|이요|$)/.test(
+      text,
+    )
+  const checkout =
+    !asking &&
+    !invalid &&
+    !outside &&
+    !/견적|취소|말고|담아|나중에/.test(text) &&
+    (requested || (!!c.memo.checkout && !!(days.length || wanted.length)))
   const lead = /b\s*실|비\s*실/i.test(text) ? ['B실은 지금 예약을 받지 않아 A실로 안내할게요.'] : []
   if (days.length) {
     const periodsFor = wanted.length ? wanted : c.memo.periods
-    return periodsFor.length && !asking ? add(days, periodsFor, c, lead) : offer(days, c, lead)
+    return periodsFor.length && !asking
+      ? add(days, periodsFor, c, lead, checkout)
+      : offer(days, c, lead, checkout && !lead.length)
   }
   if (invalid) return askDay('달력에 없는 날짜예요. 다시 한 번 알려주시겠어요?')
   if (outside)
@@ -315,14 +347,14 @@ export function respond(input: string, c: Context): Turn {
         '까지만 받을 수 있어요. 그 안에서 골라 주세요.',
     )
   if (wanted.length && !asking) {
-    if (c.memo.days.length) return add(c.memo.days, wanted, c, lead)
+    if (c.memo.days.length) return add(c.memo.days, wanted, c, lead, checkout)
     if (wanted.every((p) => closed.includes(p)))
       return turn([topic(plan[wanted[0]].name) + ' 현재 운영하지 않아요. 데이나 이브닝은 어떠세요?'])
     return turn(
       [wanted.map((p) => plan[p].name).join(', ') + ' 구간이군요. 이용할 날짜를 알려주세요.'],
       dayChips(c),
       [],
-      { days: [], periods: wanted },
+      { days: [], periods: wanted, checkout: checkout && !lead.length },
     )
   }
   if (/견적/.test(text))
@@ -331,12 +363,10 @@ export function respond(input: string, c: Context): Turn {
           { type: 'open', screen: 'quote' },
         ])
       : askDay('견적서는 일정을 고른 뒤에 만들 수 있어요. 이용할 날짜를 알려주세요.')
-  if (/결제|이대로|예약\s*(진행|확정|완료|할게|할래|해\s*줘|해\s*주세요)/.test(text))
+  if (checkout)
     return c.items.length
-      ? turn(['예약 정보 확인 창을 열었어요. 로그인 후 결제까지 이어서 진행해 주세요.'], cartChips, [
-          { type: 'open', screen: 'checkout' },
-        ])
-      : askDay('먼저 이용할 날짜를 알려주세요.')
+      ? openCheckout()
+      : askDay('먼저 이용할 날짜를 알려주세요. 날짜와 시간대를 고르면 예약 및 결제 창이 열려요.', true)
   if (/담은|담긴|선택한|장바구니|내역/.test(text))
     return c.items.length
       ? turn(

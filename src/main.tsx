@@ -27,10 +27,12 @@ import {
   type Snapshot,
   bookable,
 } from './lib/booking'
-import { api, confirmPayment, errorText } from './api'
+import { abandonOrder, api, confirmPayment, errorText } from './api'
+import { paymentCancelled, paymentFailed } from './payment'
+import CheckoutDialog from './Checkout'
 import Calendar, { hasTime } from './Calendar'
 import { Slots, Summary } from './Panels'
-import { CheckoutForm, CompanyForm, DetailRows, MailForm, QuoteSheet } from './Forms'
+import { CompanyForm, DetailRows, MailForm, QuoteSheet } from './Forms'
 import { Dialog, Guide, History, Login } from './Dialogs'
 import Concierge from './Concierge'
 import { guideName, type Effect } from './lib/concierge'
@@ -71,7 +73,6 @@ const titles = {
   quote: '견적서 작성',
   sheet: '대관 견적서',
   mail: '이메일로 견적서 보내기',
-  checkout: '예약 정보 확인',
   result: '결제 결과',
   my: '내 예약',
   admin: '운영 관리',
@@ -79,7 +80,7 @@ const titles = {
   terms: '운영 정책',
   privacy: '개인정보처리방침',
 }
-type Modal = keyof typeof titles | ''
+type Modal = keyof typeof titles | 'checkout' | ''
 type AfterLogin = 'checkout' | 'my' | ''
 const readCart = (): Picked[] => {
   try {
@@ -102,6 +103,7 @@ function App() {
     [quote, setQuote] = useState<Quote>()
   const [modal, show] = useState<Modal>(''),
     [result, setResult] = useState<Order>()
+  const [paymentNotice, setPaymentNotice] = useState('')
   const [alert, setAlert] = useState(''),
     [menu, setMenu] = useState(false)
   // The lobby guide's latest line, the chat's input and the embedded tour's controls.
@@ -129,9 +131,8 @@ function App() {
     setV(data)
     return data
   }
-  const refresh = () => {
+  const refresh = () =>
     snapshot().catch(() => setAlert('일정 조회에 실패했습니다. 잠시 뒤 새로고침해 주세요.'))
-  }
   function completed(order: Order) {
     if (order.status === 'confirmed' || order.status === 'confirming') change([])
     setResult(order)
@@ -174,27 +175,33 @@ function App() {
       const quoteId = sessionStorage.getItem('quoteId')
       const path = location.pathname,
         params = new URLSearchParams(location.search)
-      if (path !== '/') history.replaceState({}, '', '/')
       const pendingId = sessionStorage.getItem('pendingOrder')
+      let retry = ''
       if (path === '/payment/success') {
+        show('result')
         if (!pendingId || pendingId !== params.get('orderId')) {
-          setAlert('결제 요청을 시작한 창에서 내 예약을 확인해 주세요.')
+          history.replaceState({}, '', '/')
+          setPaymentNotice('결제 요청을 시작한 창에서 내 예약을 확인해 주세요.')
           return
         }
-        sessionStorage.removeItem('pendingOrder')
         try {
-          completed(
-            await confirmPayment(
-              params.get('orderId') || '',
-              Number(params.get('amount')),
-              params.get('paymentKey') || '',
-            ),
+          const order = await confirmPayment(
+            pendingId,
+            Number(params.get('amount')),
+            params.get('paymentKey') || '',
           )
+          sessionStorage.removeItem('pendingOrder')
+          if (order.status === 'failed' && items.length && data.me) retry = paymentFailed
+          else completed(order)
         } catch (err) {
-          setAlert(errorText(err) + ' 내 예약에서 결제 상태를 확인해 주세요.')
+          setPaymentNotice(errorText(err) + ' 다시 결제하기 전에 내 예약에서 결제 상태를 확인해 주세요.')
         }
-        return
+        if (!retry) {
+          history.replaceState({}, '', '/')
+          return
+        }
       }
+      if (path !== '/') history.replaceState({}, '', '/')
       if (quoteId) {
         try {
           setQuote(await api<Quote>('/quotes/' + encodeURIComponent(quoteId)))
@@ -213,13 +220,25 @@ function App() {
       }
       if (path === '/login-error') setAlert('로그인을 완료하지 못했습니다. 다시 시도해 주세요.')
       if (path === '/payment/fail') {
-        const id = params.get('orderId')
-        if (id && id === pendingId && /^LC[a-f0-9]{21}$/.test(id)) {
-          sessionStorage.removeItem('pendingOrder')
-          await api('/orders/' + id + '/abandon', {}).catch(() => {})
+        const hold = params.get('hold')
+        const id = params.get('orderId') || hold
+        if (id && id === pendingId && (!hold || hold === id) && /^LC[a-f0-9]{21}$/.test(id)) {
+          try {
+            await abandonOrder(id)
+            sessionStorage.removeItem('pendingOrder')
+            if (items.length && data.me)
+              retry = params.get('code') === 'PAY_PROCESS_CANCELED' ? paymentCancelled : paymentFailed
+          } catch {
+            // An in-flight or approved order cannot be abandoned.
+          }
         }
-        setAlert('결제가 완료되지 않았습니다. 내 예약에서 주문 상태를 확인해 주세요.')
-        refresh()
+      }
+      if (retry && (await refresh())?.me) {
+        setPaymentNotice(retry)
+        show('checkout')
+      } else if (path === '/payment/fail' || retry) {
+        setPaymentNotice('다시 결제하기 전에 내 예약에서 주문 상태를 확인해 주세요.')
+        show('result')
       }
     }
     start().catch((err) => setAlert(errorText(err)))
@@ -289,10 +308,14 @@ function App() {
         el?.scrollIntoView({ block: 'center' })
       })
   }
-  const book = () => requireLogin('checkout')
+  const book = () => {
+    setPaymentNotice('')
+    requireLogin('checkout')
+  }
   const historyView = () => requireLogin('my')
   const reveal = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
   function act(effect: Effect) {
+    if (modal) return
     if (effect.type === 'add') {
       change([...items, ...effect.slots])
       // The board below follows the day the guide just booked.
@@ -424,84 +447,114 @@ function App() {
           />
         </Suspense>
       )}
-      {modal && (
-        <Dialog key={modal} title={titles[modal]} close={close}>
-          {modal === 'guide' && <Guide close={close} />}
-          {modal === 'terms' && <Terms />}
-          {modal === 'privacy' && <Privacy />}
-          {modal === 'login' && (
-            <Login
-              v={v}
-              done={async () => {
-                await snapshot()
-                resume()
-              }}
-            />
-          )}
-          {modal === 'account' && (
-            <>
-              <h3>
-                <CircleUserRound size={20} /> {v.me?.name}님
-              </h3>
-              <button className="outline full" onClick={historyView}>
-                <CalendarCheck2 size={18} />내 예약
-              </button>
-              {v.me?.admin && (
-                <button className="outline full" onClick={() => show('admin')}>
-                  <Settings size={18} />
-                  운영 관리
+      {modal === 'checkout' ? (
+        <CheckoutDialog
+          lines={lines}
+          quote={quote}
+          v={v}
+          stale={stale}
+          notice={paymentNotice}
+          close={close}
+          complete={completed}
+          refresh={refresh}
+        />
+      ) : (
+        modal && (
+          <Dialog
+            key={modal}
+            title={titles[modal]}
+            close={modal === 'result' && !result && !paymentNotice ? undefined : close}
+          >
+            {modal === 'guide' && <Guide close={close} />}
+            {modal === 'terms' && <Terms />}
+            {modal === 'privacy' && <Privacy />}
+            {modal === 'login' && (
+              <Login
+                v={v}
+                done={async () => {
+                  await snapshot()
+                  resume()
+                }}
+              />
+            )}
+            {modal === 'account' && (
+              <>
+                <h3>
+                  <CircleUserRound size={20} /> {v.me?.name}님
+                </h3>
+                <button className="outline full" onClick={historyView}>
+                  <CalendarCheck2 size={18} />내 예약
                 </button>
-              )}
-              <button className="textButton" onClick={logout}>
-                <LogOut size={15} />
-                로그아웃
-              </button>
-            </>
-          )}
-          {modal === 'quote' && (
-            <CompanyForm
-              lines={lines}
-              quote={quote}
-              done={(q) => {
-                setQuote(q)
-                sessionStorage.setItem('quoteId', q.id)
-                show('sheet')
-              }}
-            />
-          )}
-          {modal === 'sheet' && quote && (
-            <QuoteSheet q={quote} book={book} email={() => show('mail')} edit={() => show('quote')} />
-          )}
-          {modal === 'mail' && quote && <MailForm q={quote} v={v} back={() => show('sheet')} />}
-          {modal === 'checkout' &&
-            (stale ? (
-              <p className="error">현재 이용할 수 없는 일정이 있습니다. 다시 선택해 주세요.</p>
-            ) : (
-              <CheckoutForm lines={lines} quote={quote} v={v} complete={completed} refresh={refresh} />
-            ))}
-          {modal === 'result' && result && (
-            <div className="success">
-              {result.status === 'confirmed' && <CheckCircle2 />}
-              <h3>
-                {v.demo ? '테스트 · ' : ''}
-                {statuses[result.status]}
-              </h3>
-              <p>
-                {result.id} · {won(result.amount)}
-              </p>
-              <DetailRows lines={result.lines} />
-              {result.status === 'confirming' && (
-                <p>재결제하지 마시고 내 예약에서 처리 결과를 확인해 주세요.</p>
-              )}
-              <button className="primary full" onClick={historyView}>
-                내 예약 보기
-              </button>
-            </div>
-          )}
-          {(modal === 'my' || modal === 'admin') && (
-            <History v={v} day={day} admin={modal === 'admin'} refresh={refresh} />
-          )}
-        </Dialog>
+                {v.me?.admin && (
+                  <button className="outline full" onClick={() => show('admin')}>
+                    <Settings size={18} />
+                    운영 관리
+                  </button>
+                )}
+                <button className="textButton" onClick={logout}>
+                  <LogOut size={15} />
+                  로그아웃
+                </button>
+              </>
+            )}
+            {modal === 'quote' && (
+              <CompanyForm
+                lines={lines}
+                quote={quote}
+                done={(q) => {
+                  setQuote(q)
+                  sessionStorage.setItem('quoteId', q.id)
+                  show('sheet')
+                }}
+              />
+            )}
+            {modal === 'sheet' && quote && (
+              <QuoteSheet q={quote} book={book} email={() => show('mail')} edit={() => show('quote')} />
+            )}
+            {modal === 'mail' && quote && <MailForm q={quote} v={v} back={() => show('sheet')} />}
+            {modal === 'result' &&
+              !result &&
+              (paymentNotice ? (
+                <>
+                  <p className="error" role="alert">
+                    {paymentNotice}
+                  </p>
+                  <button className="primary full" onClick={historyView}>
+                    내 예약 보기
+                  </button>
+                </>
+              ) : (
+                <p role="status">결제 승인 결과를 확인하고 있습니다.</p>
+              ))}
+            {modal === 'result' && result && (
+              <div className="success">
+                {result.status === 'confirmed' && <CheckCircle2 />}
+                <h3>
+                  {v.demo ? '테스트 · ' : ''}
+                  {statuses[result.status]}
+                </h3>
+                <p>
+                  {result.id} · {won(result.amount)}
+                </p>
+                <DetailRows lines={result.lines} />
+                {result.status === 'confirming' && (
+                  <p>재결제하지 마시고 내 예약에서 처리 결과를 확인해 주세요.</p>
+                )}
+                {result.status === 'confirmed' && result.receipt && (
+                  <a className="textButton" href={result.receipt} target="_blank" rel="noreferrer">
+                    결제 영수증
+                  </a>
+                )}
+                <button className="primary full" onClick={historyView}>
+                  내 예약 보기
+                </button>
+              </div>
+            )}
+            {(modal === 'my' || modal === 'admin') && (
+              <History v={v} day={day} admin={modal === 'admin'} refresh={refresh} />
+            )}
+          </Dialog>
+        )
       )}
     </>
   )

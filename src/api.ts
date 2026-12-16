@@ -1,4 +1,4 @@
-import type { Order, Proof } from './lib/booking'
+import type { Order } from './lib/booking'
 
 export async function api<T>(path: string, data?: unknown): Promise<T> {
   const res = await fetch(
@@ -38,27 +38,14 @@ export async function askGuide(question: unknown): Promise<GuideAnswer | null> {
 }
 export const errorText = (err: unknown) => (err instanceof Error ? err.message : '다시 시도해 주세요.')
 export type Hold = { id: string; amount: number; expires: number }
-export async function pay(key: string, order: Hold, proof: Proof) {
-  const { loadTossPayments, ANONYMOUS } = await import('@tosspayments/tosspayments-sdk')
-  const sdk = await loadTossPayments(key)
-  const payment = sdk.payment({ customerKey: ANONYMOUS })
-  const base = {
-    orderId: order.id,
-    orderName: '렛츠코딩라운지 AI 실습실 대관',
-    amount: { currency: 'KRW' as const, value: order.amount },
-    successUrl: location.origin + '/payment/success',
-    failUrl: location.origin + '/payment/fail',
-  }
-  if (proof === 'card') await payment.requestPayment({ ...base, method: 'CARD' })
-  else
-    await payment.requestPayment({
-      ...base,
-      method: 'TRANSFER',
-      transfer: {
-        cashReceipt: { type: proof === 'invoice' ? '미발행' : proof === 'expense' ? '지출증빙' : '소득공제' },
-      },
-    })
+export function abandonOrder(id: string) {
+  return api('/orders/' + encodeURIComponent(id) + '/abandon', {})
 }
-export function confirmPayment(orderId: string, amount: number, paymentKey: string) {
-  return api<Order>('/payments/confirm', { orderId, amount, paymentKey })
+export async function confirmPayment(orderId: string, amount: number, paymentKey: string) {
+  const confirm = () => api<Order>('/payments/confirm', { orderId, amount, paymentKey })
+  const order = await confirm()
+  if (order.status !== 'confirming') return order
+  // The server only looks up the original paymentKey for an order already being confirmed.
+  await new Promise((resolve) => setTimeout(resolve, 2000))
+  return confirm().catch(() => order)
 }

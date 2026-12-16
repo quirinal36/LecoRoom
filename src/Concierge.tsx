@@ -53,6 +53,13 @@ export default function Concierge({ v, items, act, book, onSay, input }: Props) 
   // guide, which alone decides dates, prices and the cart, and also answers when the AI cannot.
   async function think(text: string): Promise<Turn> {
     const { items, memo, log } = latest.current
+    const direct = rule(text)
+    if (
+      v.demo ||
+      direct.memo.checkout ||
+      direct.effects.some((e) => e.type === 'open' && e.screen === 'checkout')
+    )
+      return direct
     const reply = await askGuide({
       message: text,
       history: log.slice(-10).map((m) => ({ from: m.from, text: m.text.slice(0, 800) })),
@@ -141,7 +148,7 @@ export default function Concierge({ v, items, act, book, onSay, input }: Props) 
             선택 {items.length}건 <b>{won(sum)}</b>
           </span>
           <button onClick={book}>
-            예약하기 <ArrowRight size={15} />
+            예약·결제 <ArrowRight size={15} />
           </button>
         </div>
       )}

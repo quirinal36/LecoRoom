@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs'
 // Run the actual dry-run bundle and D1 migrations in memory. No outbound requests.
 const origin = 'https://room.letscoding.kr'
 let confirms = 0,
+  delayedPayment,
+  lookups = 0,
   cookie = ''
 const cookies = (r) =>
   r.headers
@@ -30,8 +32,8 @@ const mf = new Miniflare(
           KAKAO_CLIENT_SECRET: 'local-secret',
           GOOGLE_CLIENT_ID: 'local-google',
           GOOGLE_CLIENT_SECRET: 'local-secret',
-          TOSS_CLIENT_KEY: 'test_ck_fake',
-          TOSS_SECRET_KEY: 'test_sk_fake',
+          TOSS_CLIENT_KEY: 'test_gck_fake',
+          TOSS_SECRET_KEY: 'test_gsk_fake',
         },
         outboundService: async (req) => {
           const url = new URL(req.url)
@@ -50,7 +52,19 @@ const mf = new Miniflare(
             const p = await req.json()
             confirms++
             assert.equal(req.headers.get('Idempotency-Key'), 'confirm-' + p.orderId)
-            return Response.json({ ...p, totalAmount: p.amount, method: '카드', status: 'DONE' })
+            if (p.paymentKey === 'decline')
+              return Response.json({ code: 'REJECT_CARD_PAYMENT' }, { status: 403 })
+            const paid = { ...p, totalAmount: p.amount, method: '카드', status: 'DONE' }
+            if (p.paymentKey === 'delayed_payment') {
+              delayedPayment = paid
+              return Response.json({ code: 'UNKNOWN_ERROR' }, { status: 503 })
+            }
+            return Response.json(paid)
+          }
+          if (url.hostname === 'api.tosspayments.com' && url.pathname === '/v1/payments/delayed_payment') {
+            assert.equal(req.method, 'GET')
+            lookups++
+            return Response.json(delayedPayment)
           }
           throw Error('Unexpected network request ' + url.hostname)
         },
@@ -76,6 +90,7 @@ try {
   }
   const data = await (await mf.dispatchFetch(origin + '/api/snapshot')).json()
   assert.equal(data.demo, false)
+  assert.equal(data.paymentKey, 'test_gck_fake')
   assert.equal(await (await mf.dispatchFetch(origin + '/api/tour')).json(), null)
   assert.equal((await post('/admin/tour', {})).status, 401)
   assert.equal((await post('/local-login', {})).status, 404)
@@ -170,16 +185,50 @@ try {
   for (let i = 0; i < 2; i++) await run(12)
   assert.deepEqual(await jobs(), [{ kind: 'remind7', state: 'test' }])
   console.log('PASS reminder is queued once, in the daytime, 7 days before use')
-  await post('/orders/' + order.id + '/abandon', {})
+  assert.equal((await post('/orders/' + order.id + '/abandon', {})).status, 409)
   assert.equal((await db.prepare('SELECT status FROM orders').first()).status, 'confirmed')
   assert.equal((await (await post('/orders/' + order.id + '/cancel', {})).json()).status, 'cancel_requested')
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM slots').first()).n, 1)
   console.log('PASS simulated Kakao session, simulated Toss approval, replay and cancellation review')
+  const evening = {
+    items: [{ day, room: 'A', period: 'evening' }],
+    contact: '담당자',
+    mobile: '01000000000',
+    amount: amount / 2,
+    proof: 'card',
+    agreed: true,
+  }
+  const rejected = await (await post('/orders', evening)).json()
+  const refusal = await post('/payments/confirm', {
+    orderId: rejected.id,
+    paymentKey: 'decline',
+    amount: evening.amount,
+  })
+  assert.equal((await refusal.json()).status, 'failed')
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM slots').first()).n, 1)
+  assert.equal(
+    (await db.prepare('SELECT COUNT(*) AS n FROM jobs WHERE order_id=?').bind(rejected.id).first()).n,
+    0,
+  )
+  console.log('PASS a declined card frees the slot without sending a booking confirmation')
+  const second = await post('/orders', evening)
+  assert.equal(second.status, 201)
+  const pending = { orderId: (await second.json()).id, paymentKey: 'delayed_payment', amount: amount / 2 }
+  assert.equal((await (await post('/payments/confirm', pending)).json()).status, 'confirming')
+  assert.equal((await post('/orders/' + pending.orderId + '/abandon', {})).status, 409)
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM slots').first()).n, 2)
+  assert.equal((await (await post('/payments/confirm', pending)).json()).status, 'confirmed')
+  assert.equal(confirms, 3)
+  assert.equal(lookups, 1)
+  console.log('PASS pending widget payment recovered by paymentKey without a second approval')
   // Signing out must end the session on the server, not only clear the browser cookie.
   const out = await post('/auth/sign-out', {})
   assert.ok(out.ok)
   assert.match(out.headers.getSetCookie().join('\n'), /session_token=;/)
-  assert.equal((await (await mf.dispatchFetch(origin + '/api/snapshot', { headers: { cookie } })).json()).me, null)
+  assert.equal(
+    (await (await mf.dispatchFetch(origin + '/api/snapshot', { headers: { cookie } })).json()).me,
+    null,
+  )
   assert.equal((await mf.dispatchFetch(origin + '/api/orders', { headers: { cookie } })).status, 401)
   console.log('PASS sign-out invalidates the session')
   console.log('PASS production origin, auth schema, callbacks, blocked demo and foreign redirects')

@@ -19,7 +19,7 @@ import { ask, usage } from './concierge'
 import { confirm, tossKey } from './payments'
 import { makePDF } from './pdf'
 import { getQuote, limit, newQuote, sendQuote } from './quotes'
-import { conflict, expire, hold, orders, taken } from './store'
+import { conflict, expire, getOrder, hold, orders, taken } from './store'
 import { checkout, confirmation, slot } from './validation'
 import { tourSchema } from '../src/mapper/project'
 import { maxTourBytes } from '../src/mapper/furniture'
@@ -144,9 +144,17 @@ app.get('/orders', async (c) => c.json(await orders(c.env.DB, member(c).id)))
 // reservation requires a separate, explicit cancellation in My Reservations.
 app.post('/orders/:id/abandon', async (c) => {
   const owner = member(c).id
-  await c.env.DB.prepare("UPDATE orders SET status='failed' WHERE id=? AND owner=? AND status='held'")
-    .bind(c.req.param('id'), owner)
+  const id = c.req.param('id')
+  const released = await c.env.DB.prepare(
+    "UPDATE orders SET status='failed' WHERE id=? AND owner=? AND status='held'",
+  )
+    .bind(id, owner)
     .run()
+  if (!released.meta.changes) {
+    const order = await getOrder(c.env.DB, id, owner)
+    if (!['expired', 'cancelled', 'failed'].includes(order.status))
+      throw new BookingError('이미 승인 요청이 접수되었습니다. 내 예약에서 결제 상태를 확인해 주세요.', 409)
+  }
   return c.json({ ok: true })
 })
 app.post('/orders/:id/cancel', async (c) => {

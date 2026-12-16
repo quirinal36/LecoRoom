@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, CheckCircle2, Download, Mail, Printer } from 'lucide-react'
-import { api, confirmPayment, errorText, pay, type Hold } from './api'
+import { api, errorText } from './api'
+import { usesWidgets } from './payment'
 import {
   dateLabel,
   kstDay,
@@ -14,7 +15,6 @@ import {
   type Checkout,
   type Company,
   type Line,
-  type Order,
   type Proof,
   type Quote,
   type Snapshot,
@@ -264,20 +264,22 @@ export function CheckoutForm({
   lines,
   quote,
   v,
-  complete,
-  refresh,
+  reserve,
+  disabled,
+  message,
 }: {
   lines: Line[]
   quote?: Quote
   v: Snapshot
-  complete: (o: Order) => void
-  refresh: () => void
+  reserve: (body: Checkout) => Promise<void>
+  disabled: boolean
+  message: string
 }) {
   const [proof, setProof] = useState<Proof>(quote ? 'invoice' : 'card')
   const amount = totals(lines).total,
     company = quote?.company
   async function submit(data: FormData) {
-    const body: Checkout = {
+    await reserve({
       items: plainItems(lines),
       amount,
       quoteId: quote?.id,
@@ -289,34 +291,19 @@ export function CheckoutForm({
         proof === 'invoice'
           ? { ...readCompany(data), ceo: String(data.get('ceo')), address: String(data.get('address')) }
           : undefined,
-    }
-    let order: Hold
-    try {
-      order = await api<Hold>('/orders', body)
-    } catch (err) {
-      refresh()
-      throw err
-    }
-    if (v.demo) {
-      complete(await confirmPayment(order.id, amount, 'demo-' + order.id))
-      return
-    }
-    sessionStorage.setItem('pendingOrder', order.id)
-    try {
-      await pay(v.paymentKey!, order, proof)
-    } catch (err) {
-      sessionStorage.removeItem('pendingOrder')
-      await api('/orders/' + order.id + '/abandon', {})
-      refresh()
-      throw err
-    }
+    })
   }
   return (
     <AsyncForm
-      button={won(amount) + (v.demo ? ' 테스트 결제' : ' 결제하기')}
+      button={won(amount) + ' 예약하고 결제하기'}
       onSubmit={submit}
-      disabled={!v.demo && !v.paymentKey}
+      disabled={disabled || (!v.demo && !v.paymentKey)}
     >
+      {message && (
+        <p className="error" role="alert">
+          {message}
+        </p>
+      )}
       <DetailRows lines={lines} />
       <div className="formGrid">
         <label>
@@ -363,7 +350,18 @@ export function CheckoutForm({
         </>
       )}
       <p className="notice">
-        결제 시작 후 최대 10분간 일정이 확보됩니다. 예약 확정 후 취소는 내 예약에서 신청할 수 있습니다.
+        {v.demo ? '테스트' : '토스페이먼츠'} 결제창에서 결제를 마치면 예약이 확정됩니다. 선택한 일정은 최대
+        10분간 확보됩니다.
+        {v.paymentKey && usesWidgets(v.paymentKey) && (
+          <>
+            <br />
+            {proof === 'card'
+              ? '결제창에서 신용·체크카드를 선택해 주세요.'
+              : '실시간 계좌이체를 선택하고 현금영수증은 ' +
+                (proof === 'invoice' ? '미발행' : proof === 'expense' ? '지출증빙' : '소득공제') +
+                '으로 설정해 주세요.'}
+          </>
+        )}
       </p>
       <label className="agree">
         <input type="checkbox" name="agreed" required />

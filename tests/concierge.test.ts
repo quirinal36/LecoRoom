@@ -58,11 +58,41 @@ test('a date offers its open periods and the chosen one goes into the cart', () 
 test('a date with a period is added at once, a question is only answered', () => {
   const direct = respond('12월 21일부터 22일까지 데이로 예약할게요', ctx())
   assert.equal(direct.effects[0].type === 'add' && direct.effects[0].slots.length, 2)
+  assert.deepEqual(direct.effects[1], { type: 'open', screen: 'checkout' })
   assert.match(direct.say.join(' '), /합계 1,320,000원/)
   assert.deepEqual(respond('토요일 저녁 얼마예요?', ctx()).effects, [])
   const later = respond('이브닝', ctx())
   assert.deepEqual(later.memo.periods, ['evening'])
   assert.equal(respond('내일', ctx({ memo: later.memo })).effects[0].type, 'add')
+})
+test('explicit booking opens checkout after adding the entire selection, never for a partial match', () => {
+  const day = '2026-12-17'
+  const add = { type: 'add', slots: [{ day, room: 'A', period: 'evening' }] }
+  const checkout = { type: 'open', screen: 'checkout' }
+  assert.deepEqual(respond('내일 이브닝 예약해 줘', ctx()).effects, [add, checkout])
+  const memo = respond('내일', ctx()).memo
+  assert.deepEqual(respond('저녁으로 결제할게요', ctx({ memo })).effects, [add, checkout])
+  assert.deepEqual(respond('내일 이브닝', ctx()).effects, [add])
+  assert.deepEqual(respond('내일 이브닝 예약 가능해요?', ctx()).effects, [])
+  const partial = respond('내일 데이랑 이브닝 예약 진행', ctx({ taken: [day + '/A/day'] }))
+  assert.deepEqual(partial.effects, [add])
+})
+test('예약하기 continues through date and time selection, and checks out an already selected slot once', () => {
+  const slot = { day: '2026-12-17', room: 'A' as const, period: 'evening' as const }
+  const checkout = { type: 'open', screen: 'checkout' }
+  const start = respond(greet(ctx()).chips[0].send, ctx())
+  const date = respond('내일', ctx({ memo: start.memo }))
+  const time = respond(date.chips[1].send, ctx({ memo: date.memo }))
+  assert.deepEqual(time.effects, [{ type: 'add', slots: [slot] }, checkout])
+  assert.deepEqual(time.memo, blank)
+  const first = respond('저녁 예약할게요', ctx())
+  assert.deepEqual(respond('내일', ctx({ memo: first.memo })).effects, time.effects)
+  assert.deepEqual(respond('내일 이브닝 예약', ctx({ items: [slot] })).effects, [checkout])
+  assert.deepEqual(respond('결제창 열어줘', ctx({ items: [slot] })).effects, [checkout])
+  for (const message of ['내일 이브닝 가능해요?', '내일 이브닝만 담아 줘', '내일 이브닝 견적']) {
+    const reply = respond(message, ctx({ memo: start.memo }))
+    assert.ok(!reply.effects.some((e) => e.type === 'open' && e.screen === 'checkout'))
+  }
 })
 test('taken, closed and duplicate periods are refused with the reason', () => {
   const taken = ['2026-12-20/A/evening']

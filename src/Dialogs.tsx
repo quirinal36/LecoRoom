@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Cpu, MapPin, MessageCircle, Monitor, X } from 'lucide-react'
 import {
   cancellable,
@@ -26,30 +26,44 @@ export function Dialog({
   close,
   title,
   children,
+  suspended = false,
 }: {
-  close: () => void
+  close?: () => void
   title: string
   children: ReactNode
+  suspended?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current!
+    // A native modal makes the provider's iframe outside the React root inert.
+    // Keep the form mounted, but leave the top layer while Toss controls the page.
+    if (suspended) {
+      const root = document.getElementById('root')!
+      root.inert = true
+      return () => {
+        root.inert = false
+      }
+    }
     el.showModal()
     return () => el.close()
-  }, [])
+  }, [suspended])
   return (
     <dialog
       ref={ref}
       aria-labelledby="modalTitle"
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault()
+        close?.()
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) close()
+        if (e.target === ref.current) close?.()
       }}
     >
       <div className="dialogBody">
         <div className="row dialogTitle">
           <h2 id="modalTitle">{title}</h2>
-          <button onClick={close} aria-label="닫기">
+          <button onClick={close} disabled={!close} aria-label="닫기">
             <X />
           </button>
         </div>

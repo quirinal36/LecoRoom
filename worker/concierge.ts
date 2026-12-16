@@ -21,7 +21,11 @@ export const question = z
       .max(12),
     items: z.array(slot).max(366),
     memo: z
-      .object({ days: z.array(z.iso.date()).max(61), periods: z.array(z.enum(periods)).max(3) })
+      .object({
+        days: z.array(z.iso.date()).max(61),
+        periods: z.array(z.enum(periods)).max(3),
+        checkout: z.boolean().optional(),
+      })
       .strict(),
   })
   .strict()
@@ -92,6 +96,7 @@ export function instructions(c: Context) {
     '# desk 명령',
     '- 날짜의 가능 구간과 금액 확인: 날짜 뒤에 물음표와 함께 가능? 을 붙입니다. 예: “12월 20일 가능?”, “이번 주말 가능?”',
     '- 일정 담기: 날짜와 구간 이름(데이 또는 이브닝). 예: “내일 이브닝”, “12월 21일부터 23일까지 데이”, “12월 20일, 12월 22일 데이”',
+    '- 날짜와 구간을 지정하고 바로 예약을 요청하면 “내일 이브닝 예약 진행”처럼 끝에 예약 진행을 붙입니다. 결제를 마치면 예약이 확정됩니다.',
     '- 날짜는 방문자가 쓴 표현(내일, 다음 주 수요일, 12월 20일)을 그대로 넘기거나 YYYY-MM-DD로 적습니다. 크리스마스, 설날처럼 이름으로 부른 날은 데스크가 알아듣지 못하므로 반드시 YYYY-MM-DD로 바꿉니다. 구간만 정하고 날짜가 없으면 구간 이름만 넘깁니다.',
     '- 그 밖의 명령: “예약 진행”(결제 단계), “견적서”, “담은 내역”, “선택 비우기”, “달력 보기”, “내 예약”(예약 확인·취소), “요금표 열어줘”, “강의 소개”, “A실 보여줘”, “B실 보여줘”, “유리방 보여줘”, “로비로 이동”, “자동 투어”',
     '',

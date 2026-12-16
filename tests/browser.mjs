@@ -1,6 +1,7 @@
 import { chromium } from 'playwright'
 import { mkdir, readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { testPayments } from './payment-browser.mjs'
 
 const baseURL = 'http://127.0.0.1:8787'
 const path = 'test-results/'
@@ -37,6 +38,10 @@ try {
     const click = (name) => page.getByRole('button', { name, exact: true }).last().click()
     const fill = (name, value) => page.locator('dialog input[name="' + name + '"]').fill(value)
     await page.setViewportSize({ width: 1280, height: 900 })
+    // Same-day reservations cannot be cancelled, including in the demo.
+    const future = page.locator('.dates button:enabled:not([aria-current])')
+    if (!(await future.count())) await click('다음 달')
+    await future.first().click()
     await page.locator('.room').first().locator('button.slot:enabled').last().click()
     await click('견적서 작성')
     for (const [name, value] of Object.entries({
@@ -70,6 +75,18 @@ try {
     await fill('ceo', '김테스트')
     await fill('address', '전북 혁신도시')
     await page.getByRole('checkbox').check()
+    const reserve = page.getByRole('button', { name: /예약하고 결제하기/ })
+    await reserve.click()
+    await page.getByRole('dialog', { name: '테스트 결제' }).waitFor()
+    await page.screenshot({ path: path + 'test-payment.png' })
+    const latestOrder = async () => (await (await page.request.get('/api/orders')).json())[0]
+    assert.equal((await latestOrder()).status, 'held')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await click('결제 취소')
+    await page.getByText(/결제를 취소했습니다/).waitFor()
+    assert.equal((await latestOrder()).status, 'failed')
+    assert.equal(await page.locator('dialog input[name=ceo]').inputValue(), '김테스트')
+    await reserve.click()
     await page.getByRole('button', { name: /테스트 결제/ }).click()
     await page.getByText('테스트 · 예약 확정').waitFor()
     await click('내 예약 보기')
@@ -85,11 +102,22 @@ try {
     await click('닫기')
     await page.setViewportSize({ width: 390, height: 844 })
     await page.locator('.room').last().locator('button.slot:enabled').last().click()
-    await click('예약하기')
+    await page.locator('.mobileBar .primary').click()
     await page.locator('dialog input[name=mobile]').waitFor()
     await page.screenshot({ path: path + 'mobile-form.png' })
+    await fill('mobile', '010-0000-0000')
+    await page.getByRole('checkbox').check()
+    await reserve.click()
+    await page.getByRole('dialog', { name: '테스트 결제' }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByText(/결제를 취소했습니다/).waitFor()
+    assert.equal((await latestOrder()).status, 'failed')
   }
   assert.deepEqual(issues, [])
+  if (!process.argv.includes('--layout')) {
+    await page.close()
+    await testPayments(browser, baseURL)
+  }
   console.log(
     'PASS desktop, tablet and mobile',
     process.argv.includes('--layout') ? 'layout' : 'quote, PDF, email, reservation, cancellation and admin',
