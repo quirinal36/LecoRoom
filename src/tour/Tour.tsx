@@ -35,6 +35,7 @@ import { useTourWalk } from './useTourWalk'
 import { walkArea, lookAround, walkStep } from '../mapper/navigation'
 import { entry, seatView, areas, roomOf, titleOf, contents, guideSpot, greeting, type Area } from './space'
 import { guideName } from '../lib/concierge'
+import Loader from '../Loader'
 import './tour.css'
 
 const modes = [
@@ -77,6 +78,9 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
   const world = useRef<HTMLDivElement>(null)
   const bubble = useRef<HTMLButtonElement>(null)
   const inLobby = useRef(true)
+  // An embedded tour keeps the page's loading screen up until the room is lit.
+  const [lit, setLit] = useState(false),
+    [curtain, setCurtain] = useState(true)
   const inside = !!embedded
   const guide = useMemo(() => (inside ? guideSpot(data) : undefined), [data, inside])
   const start = (a: Area) => (guide && a === '로비' ? greeting(data, guide) : entry(data.layout, a))
@@ -154,7 +158,9 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
     }
     el.addEventListener('webglcontextlost', fallback)
     try {
-      const world = createScene(el, walking, walking, true, { url: lightmap, stamp: baked.stamp })
+      const world = createScene(el, walking, walking, true, { url: lightmap, stamp: baked.stamp }, () =>
+        setLit(true),
+      )
       scene.current = world
       world.setRoom(data.layout, data.doors, true, data.furniture)
       if (guide) {
@@ -692,6 +698,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
     return (
       <div className="vt vt-embed" role="region" aria-label="301호 공간 투어">
         {body}
+        {!failed && curtain && <Loader step={3} done={lit} gone={() => setCurtain(false)} />}
       </div>
     )
   return (

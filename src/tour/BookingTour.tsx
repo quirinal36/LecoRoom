@@ -5,6 +5,7 @@ import type { Room } from '../lib/booking'
 import { initial, publicTour, tourSchema, type TourData } from '../mapper/project'
 import { maxTourBytes } from '../mapper/furniture'
 import Tour, { type Embedded } from './Tour'
+import Loader from '../Loader'
 
 const sample = publicTour(initial)
 type Props = { admin: boolean; close: () => void; reserve: (room?: Room) => void; embedded?: Embedded }
@@ -56,9 +57,11 @@ export default function BookingTour({ admin, close, reserve, embedded }: Props) 
     }
   }
   if (published === undefined)
-    return (
-      <div className={embedded ? 'stage-loading' : 'tour-loading'} role="status">
-        공개 배치를 확인하는 중…{!embedded && <button onClick={close}>닫기</button>}
+    return embedded ? (
+      <Loader step={2} />
+    ) : (
+      <div className="tour-loading" role="status">
+        공개 배치를 확인하는 중…<button onClick={close}>닫기</button>
       </div>
     )
   return (

@@ -371,6 +371,8 @@ export function createScene(
   walking = false,
   visitor = false,
   baked?: { url: string; stamp: string },
+  // Called once the room looks as it will stay: with its baked light, or without any to wait for.
+  ready?: () => void,
 ) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -621,12 +623,19 @@ export function createScene(
     },
   }
   if (baked && pov)
-    new T.TextureLoader().load(baked.url, (texture) => {
-      if (closed) return texture.dispose()
-      texture.colorSpace = T.SRGBColorSpace
-      texture.channel = 1
-      light = texture
-      if (latest) world.setRoom(...latest)
-    })
+    new T.TextureLoader().load(
+      baked.url,
+      (texture) => {
+        if (closed) return texture.dispose()
+        texture.colorSpace = T.SRGBColorSpace
+        texture.channel = 1
+        light = texture
+        if (latest) world.setRoom(...latest)
+        ready?.()
+      },
+      undefined,
+      () => closed || ready?.(),
+    )
+  else ready?.()
   return world
 }

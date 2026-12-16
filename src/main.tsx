@@ -33,7 +33,8 @@ import { Slots, Summary } from './Panels'
 import { CheckoutForm, CompanyForm, DetailRows, MailForm, QuoteSheet } from './Forms'
 import { Dialog, Guide, History, Login } from './Dialogs'
 import Concierge from './Concierge'
-import type { Effect } from './lib/concierge'
+import { guideName, type Effect } from './lib/concierge'
+import Loader from './Loader'
 import type { Remote } from './tour/Tour'
 import Courses from './Courses'
 import { Footer, Privacy, Terms } from './Policy'
@@ -222,19 +223,42 @@ function App() {
     }
   }, [])
   if (!v || !day)
-    return (
+    return alert ? (
       <div className="loading">
-        {alert ? (
-          <>
-            <p>{alert}</p>
-            <button className="outline" onClick={() => location.reload()}>
-              다시 시도
-            </button>
-          </>
-        ) : (
-          <>예약 일정을 불러오는 중…</>
-        )}
+        <p>{alert}</p>
+        <button className="outline" onClick={() => location.reload()}>
+          다시 시도
+        </button>
       </div>
+    ) : (
+      // The frame of the first screen, so the loading walk stays put while the page arrives.
+      <>
+        <header>
+          <div className="wrap navBar">
+            <a className="brand" href="/">
+              <img src="/mark.svg" alt="" />
+              렛츠코딩라운지
+            </a>
+          </div>
+        </header>
+        <main className="wrap">
+          <section className="hero">
+            <div className="stage">
+              <Loader step={0} />
+            </div>
+            <aside className="chat" aria-hidden="true">
+              <div className="chatHead">
+                <span className="face" />
+                <div>
+                  <b>{guideName}</b>
+                  <small>곧 인사드릴게요</small>
+                </div>
+              </div>
+              <div className="chatLog" />
+            </aside>
+          </section>
+        </main>
+      </>
     )
   const lines = items
     .map((s) => ({ ...s, ...price(s) }))
@@ -319,13 +343,7 @@ function App() {
             {tour ? (
               <div className="stage-loading">3D 공간 투어를 크게 보고 있습니다.</div>
             ) : (
-              <Suspense
-                fallback={
-                  <div className="stage-loading" role="status">
-                    301호를 불러오는 중…
-                  </div>
-                }
-              >
+              <Suspense fallback={<Loader step={1} />}>
                 <BookingTour
                   admin={false}
                   close={() => {}}

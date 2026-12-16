@@ -749,6 +749,7 @@ dialog.vt {
 
 /* The tour as part of a page: the picture alone, with the page's own chat beside it. */
 .vt-embed {
+  position: relative;
   container-type: inline-size;
   height: 100%;
   background: white;
