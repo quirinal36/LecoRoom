@@ -16,3 +16,5 @@ output/301-tour.html
 .DS_Store
 # Intermediate lightmap bake files
 output/bake/
+# OAuth client files downloaded from provider consoles
+*client_secret*.json
