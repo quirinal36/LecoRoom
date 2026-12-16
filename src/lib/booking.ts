@@ -65,6 +65,8 @@ export function across(
     free: all.filter((s) => !keys.has(slotKey(s)) && !unavailable(s, now, taken)),
   }
 }
+// A paid booking can be cancelled until the day before its first day of use.
+export const cancellable = (lines: Slot[], now: number) => lines.every((l) => l.day > kstDay(now))
 export function unavailable(s: Slot, now: number, taken: string[]) {
   if (!open(s)) return '미운영'
   if (!inRange(s.day, now) || starts(s) <= now) return '마감'

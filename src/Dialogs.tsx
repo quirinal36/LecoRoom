@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Cpu, MapPin, MessageCircle, Monitor, X } from 'lucide-react'
 import {
+  cancellable,
   kstDay,
   open,
   periods,
@@ -310,7 +311,10 @@ export function History({
               결제 영수증
             </a>
           )}
-          {!admin && ['held', 'confirmed'].includes(o.status) && (
+          {!admin && o.status === 'confirmed' && !cancellable(o.lines, v.now) && (
+            <small>이용일 당일부터는 취소와 환불이 불가능합니다.</small>
+          )}
+          {!admin && (o.status === 'held' || (o.status === 'confirmed' && cancellable(o.lines, v.now))) && (
             <button
               className="textButton"
               disabled={busy}

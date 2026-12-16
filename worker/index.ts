@@ -2,7 +2,15 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
-import { BookingError, calculate, inRange, open, slotKey, type Snapshot } from '../src/lib/booking'
+import {
+  BookingError,
+  calculate,
+  cancellable,
+  inRange,
+  open,
+  slotKey,
+  type Snapshot,
+} from '../src/lib/booking'
 import { actor, admin, auth, member, providers } from './auth'
 import { uid, type Bindings, type Env } from './env'
 import { processJobs, scheduled } from './jobs'
@@ -140,6 +148,13 @@ app.post('/orders/:id/abandon', async (c) => {
 })
 app.post('/orders/:id/cancel', async (c) => {
   const owner = member(c).id
+  const paid = await c.env.DB.prepare(
+    "SELECT lines FROM orders WHERE id=? AND owner=? AND status='confirmed'",
+  )
+    .bind(c.req.param('id'), owner)
+    .first<{ lines: string }>()
+  if (paid && !cancellable(JSON.parse(paid.lines), Date.now()))
+    throw new BookingError('이용일 당일부터는 취소와 환불이 불가능합니다.', 409)
   const result = await c.env.DB.prepare(
     `UPDATE orders SET status=CASE WHEN status='held' OR demo=1 THEN 'cancelled'
     ELSE 'cancel_requested' END WHERE id=? AND owner=? AND status IN ('held','confirmed') RETURNING status`,

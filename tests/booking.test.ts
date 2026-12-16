@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   calculate,
+  cancellable,
   inRange,
   kstDay,
   periods,
@@ -46,6 +47,13 @@ test('price is per room, no consecutive discount, weekends before VAT', () => {
     tax: 27000,
     total: 297000,
   })
+})
+test('a paid booking can be cancelled until the day before its first day', () => {
+  const at = (t: string) => Date.parse(t + '+09:00')
+  assert.equal(cancellable([pick(sat), pick(sun)], at(fri + 'T23:59:59')), true)
+  assert.equal(cancellable([pick(sat), pick(sun)], at(sat + 'T00:00:00')), false)
+  assert.equal(cancellable([pick(sun), pick(sat)], at(sat + 'T12:00:00')), false)
+  assert.equal(cancellable([pick(sat)], at(sun + 'T09:00:00')), false)
 })
 test('B room takes no reservations for now', () => {
   for (const p of periods)
