@@ -33,7 +33,7 @@ function standIn() {
 
 // How the filmed guide sits in her frame: the frame is this many metres tall,
 // and her soles are this far above its lower edge.
-const frame = { tall: 1.721, wide: 0.625, soles: 0.03 }
+const frame = { tall: 1.68, wide: 0.65, soles: 0.033 }
 
 // Films of the guide against a green screen: one to stand waiting, and others to wave or talk.
 export type Films = { idle: string; wave?: string; talk?: string }
