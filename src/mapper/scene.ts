@@ -24,6 +24,7 @@ import { walkArea } from './navigation'
 import { film, finish, floorShade, floorUV, paneUV, wallUV } from './finishes'
 import { stamp, unwrap } from './lightmap'
 import { buildGuide, type Films } from '../tour/npc'
+import { buildCounter } from '../tour/counter'
 
 const frame = 0x23272e
 // Not a legal fixture id, so it can never be mistaken for one.
@@ -537,8 +538,14 @@ export function createScene(
       }
       if (person < Infinity) return guideId
     },
-    // Stand the guide at a spot on the floor plan, or take it away.
-    setGuide(spot?: { x: number; y: number; name: string; model?: string | Films }) {
+    // Stand the guide at a spot on the floor plan, with the desk she works at if she has one, or take her away.
+    setGuide(spot?: {
+      x: number
+      y: number
+      name: string
+      model?: string | Films
+      desk?: { x: number; y: number; facing: number }
+    }) {
       if (guide) {
         scene.remove(guide.group)
         dispose(guide.group)
@@ -550,6 +557,12 @@ export function createScene(
       if (spot) {
         guide = buildGuide(spot.name, spot.model, () => closed || draw())
         guide.group.position.set(spot.x, 0, spot.y)
+        if (spot.desk) {
+          const desk = buildCounter(reflections.texture)
+          desk.position.set(spot.desk.x - spot.x, 0, spot.desk.y - spot.y)
+          desk.rotation.y = spot.desk.facing
+          guide.group.add(desk)
+        }
         scene.add(guide.group)
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) idle()
       }

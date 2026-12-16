@@ -63,7 +63,7 @@ function reel(films: Films, ready: () => void, failed: () => void) {
         vec3 c = texture2D(film, at).rgb;
         // How much greener than anything else: the screen is, cloth and skin are not.
         float green = c.g - max(c.r, c.b);
-        float alpha = 1.0 - smoothstep(0.06, 0.2, green);
+        float alpha = 1.0 - smoothstep(0.0, 0.13, green);
         // Green that spilt on to her outline.
         c.g = min(c.g, max(c.r, c.b));
         return vec4(pow(c, vec3(2.2)) * alpha, alpha);

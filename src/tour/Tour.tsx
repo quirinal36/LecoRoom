@@ -33,7 +33,7 @@ import lightmap from './lightmap.jpg'
 import baked from './lightmap.json'
 import { useTourWalk } from './useTourWalk'
 import { walkArea, lookAround, walkStep } from '../mapper/navigation'
-import { entry, seatView, areas, roomOf, titleOf, contents, guideSpot, greeting, type Area } from './space'
+import { entry, seatView, areas, roomOf, titleOf, contents, reception, greeting, type Area } from './space'
 import { guideName } from '../lib/concierge'
 import { type Films } from './npc'
 import Loader from '../Loader'
@@ -85,8 +85,10 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
   const [lit, setLit] = useState(false),
     [curtain, setCurtain] = useState(true)
   const inside = !!embedded
-  const guide = useMemo(() => (inside ? guideSpot(data) : undefined), [data, inside])
-  const start = (a: Area) => (guide && a === '로비' ? greeting(data, guide) : entry(data.layout, a))
+  const post = useMemo(() => (inside ? reception(data) : undefined), [data, inside])
+  const guide = post?.guide
+  const start = (a: Area) =>
+    post && a === '로비' ? greeting(data, post.guide, post.desk) : entry(data.layout, a)
   const [origin, setOrigin] = useState(() => start('로비'))
   const [focus, setFocus] = useState<Area | null>(null)
   const [id, setId] = useState('')
@@ -97,7 +99,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
       data,
       origin,
       walking && !seated,
-      guide && { solid: guide, accepts: (e) => !!world.current?.contains(e.target as Node) },
+      post && { solid: post.solid, accepts: (e) => !!world.current?.contains(e.target as Node) },
     )
   const camera = seated ?? pose
   const current = walkArea(data.layout, camera)
@@ -175,7 +177,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
           // Up close the head nears the top of the picture; the words stay inside it.
           if (el && at) el.style.transform = 'translate(' + at.left + 'px,' + Math.max(at.top, 76) + 'px)'
         })
-        world.setGuide({ x: guide.x, y: guide.y, name: guideName, model: embedded?.model })
+        world.setGuide({ ...guide, name: guideName, model: embedded?.model, desk: post.desk })
       }
     } catch {
       fallback()
@@ -186,7 +188,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
       scene.current = null
       drag.current = null
     }
-  }, [mode, data, walking, failed, interrupt, guide])
+  }, [mode, data, walking, failed, interrupt, guide, post])
   inLobby.current = !walking || (current === '로비' && !seated)
   const line = embedded?.say
   const spoken = useRef(line)

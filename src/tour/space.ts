@@ -54,9 +54,43 @@ export function guideSpot(data: TourData): Fixture {
     }
   return { ...item('other', '', spot.x, spot.y), width: 0.44, depth: 0.44, height: 1.66 }
 }
+// The front desk, in metres: how wide, how deep and how tall it stands.
+export const counter = { wide: 1.6, deep: 0.56, tall: 1.06 }
+type Desk = Point & { facing: number }
+// The guide's place of work: where she stands, what a visitor cannot walk through, and her desk.
+// The desk stands across the corner by the glass room, turned to whoever comes in; `facing` is the
+// way its front looks, as an angle from plan south towards plan east.
+// A lobby with no room for it gets the guide alone.
+export function reception(data: TourData): { guide: Point; solid: Fixture; desk?: Desk } {
+  const l = data.layout
+  const desk = { x: l.left - 0.85, y: (l.top + l.bottom) / 2 - 0.15, facing: -Math.PI / 4 }
+  const out = { x: Math.sin(desk.facing), y: Math.cos(desk.facing) }
+  const along = (ahead: number, aside = 0) => ({
+    x: desk.x + out.x * ahead + out.y * aside,
+    y: desk.y + out.y * ahead - out.x * aside,
+  })
+  const guide = along(-0.6)
+  const obstacles = walkObstacles(data)
+  const free = [guide, desk, ...[-1, 0, 1].map((side) => along(0.7, (side * counter.wide) / 2))]
+  if (!free.every((p) => walkArea(l, p) === '로비' && walkClear(p, obstacles))) {
+    const solid = guideSpot(data)
+    return { guide: { x: solid.x, y: solid.y }, solid }
+  }
+  // One block from the front of the desk to behind her heels.
+  const solid: Fixture = {
+    ...item('other', '', along(-0.26).x, along(-0.26).y, (-desk.facing * 180) / Math.PI),
+    width: counter.wide,
+    depth: 1.08,
+    height: 1.66,
+  }
+  return { guide, solid, desk }
+}
 // Where a visitor first stands: a few steps from the guide, looking at it.
-export function greeting(data: TourData, guide: Point): Camera {
-  const from = { x: guide.x - 1.05, y: guide.y + 2.35 }
+// A guide at a desk is met from in front of the desk, far enough back to take it all in.
+export function greeting(data: TourData, guide: Point, desk?: Desk): Camera {
+  const from = desk
+    ? { x: desk.x + Math.sin(desk.facing + 0.3) * 2.45, y: desk.y + Math.cos(desk.facing + 0.3) * 2.45 }
+    : { x: guide.x - 1.05, y: guide.y + 2.35 }
   const heading = (Math.atan2(guide.x - from.x, from.y - guide.y) * 180) / Math.PI
-  return { ...entry(data.layout, '로비'), ...from, heading: (heading + 360) % 360, pitch: -7 }
+  return { ...entry(data.layout, '로비'), ...from, heading: (heading + 360) % 360, pitch: desk ? -11 : -7 }
 }
