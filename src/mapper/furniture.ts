@@ -60,6 +60,19 @@ const about: Partial<Record<Kind, string>> = {
   inkjet: '컬러 인쇄와 스캔, 복사, 팩스를 할 수 있는 잉크젯 복합기입니다.',
   laser: '문서를 빠르게 인쇄하고 복사할 수 있는 레이저 복합기입니다.',
 }
+// Selling points shown when a visitor points at a fixture in the tour.
+const computer = [
+  '동영상 편집도 가능한 실습용 PC',
+  'AMD Ryzen 3400급 CPU',
+  'RAM 16GB',
+  'SSD로 빠른 부팅과 프로그램 로딩',
+]
+export const perks: Partial<Record<Kind, string[]>> = {
+  pc: computer,
+  monitor: computer,
+  desk: ['데스커 브랜드 책상', '70cm의 넓은 개인 실습 공간'],
+  inkjet: ['스캔 · 복사 · 팩스', '컬러 잉크젯 복합기'],
+}
 export const maxItems = 300
 export const maxTourBytes = 1_500_000
 const size = z.number().min(0.03).max(5)

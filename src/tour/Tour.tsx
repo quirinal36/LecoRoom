@@ -25,7 +25,7 @@ import {
 } from 'lucide-react'
 import { capacity, type Room } from '../lib/booking'
 import { type Camera, type TourData } from '../mapper/project'
-import { type Fixture, kinds, types } from '../mapper/furniture'
+import { type Fixture, kinds, perks, types } from '../mapper/furniture'
 import { createScene } from '../mapper/scene'
 import lightmap from './lightmap.jpg'
 import baked from './lightmap.json'
@@ -83,6 +83,13 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
   const chair = peers.find((f) => f.kind === 'chair')
   const pc = peers.find((f) => f.kind === 'pc')
   const drag = useRef<{ x: number; y: number; lastX: number; lastY: number; moved: boolean } | null>(null)
+  // What the mouse is resting on. A monitor stands for the PC it belongs to.
+  const [tip, setTip] = useState<{ id: string; x: number; y: number } | null>(null)
+  const pointed = useMemo(() => {
+    const f = tip && data.furniture.find((f) => f.id === tip.id)
+    if (!f || f.kind !== 'monitor' || !f.group) return f
+    return data.furniture.find((p) => p.group === f.group && p.kind === 'pc') ?? f
+  }, [tip, data])
   function choose(f?: Fixture) {
     interrupt()
     setId(f?.id ?? '')
@@ -231,6 +238,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
                   return
                 }
                 e.currentTarget.setPointerCapture(e.pointerId)
+                setTip(null)
                 drag.current = {
                   x: e.clientX,
                   y: e.clientY,
@@ -241,6 +249,10 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
               }}
               onPointerMove={(e) => {
                 const d = drag.current
+                if (!d && e.pointerType === 'mouse') {
+                  const hit = scene.current?.pick(e.clientX, e.clientY)
+                  setTip((old) => (hit ? { id: hit, x: e.clientX, y: e.clientY } : old && null))
+                }
                 if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return
                 if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) d.moved = true
                 if (!walking || !d.moved) return
@@ -262,7 +274,28 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
               onPointerCancel={() => {
                 drag.current = null
               }}
+              onPointerLeave={() => setTip(null)}
             />
+          )}
+          {tip && pointed && (
+            <div
+              className="vt-hover"
+              role="tooltip"
+              style={{
+                left: Math.min(tip.x + 16, innerWidth - 276),
+                top: Math.min(tip.y + 18, innerHeight - 190),
+              }}
+            >
+              <b>{title(pointed)}</b>
+              {pointed.spec && <span>{pointed.spec}</span>}
+              {perks[pointed.kind] && (
+                <ul>
+                  {perks[pointed.kind]!.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
           {walking && (
             <>
@@ -395,6 +428,13 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
                     <Cpu />
                     {selected.spec}
                   </div>
+                )}
+                {perks[selected.kind] && (
+                  <ul className="vt-perks">
+                    {perks[selected.kind]!.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
                 )}
                 {chair && !failed && !seated && (
                   <button className="vt-seat" onClick={() => takeSeat(chair)}>

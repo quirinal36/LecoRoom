@@ -58,7 +58,7 @@ export function screens(items: Fixture[]) {
   screens.forEach((f, i) => {
     const monitor = f.kind === 'monitor'
     const h = monitor ? 0.8 : 0.48
-    const front = (monitor ? 0.23 : 0.19) * 0.51
+    const front = (monitor ? 0.12 : 0.19) * 0.51
     const m = new T.Matrix4().makeRotationY((-f.angle * Math.PI) / 180).setPosition(f.x, f.z, f.y)
     m.multiply(
       new T.Matrix4()

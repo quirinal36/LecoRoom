@@ -509,6 +509,36 @@ dialog.vt {
   margin-top: 12px;
   white-space: pre-line;
 }
+.vt .vt-hover {
+  position: fixed;
+  z-index: 5;
+  width: 260px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #101a30f2;
+  color: white;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 8px 24px #0b162b40;
+  pointer-events: none;
+}
+.vt .vt-hover b {
+  display: block;
+  font-size: 14px;
+}
+.vt .vt-hover span {
+  display: block;
+  color: #9ec5ff;
+}
+.vt .vt-hover ul,
+.vt .vt-perks {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+.vt .vt-perks {
+  color: #314869;
+  line-height: 1.7;
+}
 .vt .vt-detail img {
   margin-top: 16px;
   display: block;

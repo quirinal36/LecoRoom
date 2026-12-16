@@ -13,6 +13,7 @@ export function models(items: Fixture[]) {
     steel = 0x3a3d42,
     shell = 0x1d1e21,
     ink = 0x1c1d20,
+    keys = 0x34363c,
     blue = 0x2563b8
   const sides = [-1, 1]
   for (const f of items) {
@@ -50,12 +51,23 @@ export function models(items: Fixture[]) {
           for (const t of sides) part(s * 0.472, t * 0.462, 0, 0.045, 0.058, 0.945, steel)
           part(0, s * 0.462, 0.885, 0.9, 0.03, 0.06, steel)
         }
-        part(0.02, 0.2, 1, 0.77, 0.34, 0.006, 0xc65550)
-        part(0.02, 0.2, 1.006, 0.75, 0.315, 0.006, 0x121929)
-        part(-0.095, 0.19, 1.013, 0.46, 0.18, 0.018, metal)
-        for (let i = 0; i < 4; i++) part(-0.095, 0.13 + i * 0.04, 1.031, 0.44, 0.027, 0.007, black)
-        for (let i = 0; i < 12; i++) part(-0.28 + i * 0.034, 0.17, 1.038, 0.004, 0.114, 0.001, metal)
-        part(0.29, 0.19, 1.013, 0.07, 0.12, 0.045, metal)
+        // Full-size black keyboard straight on the desk: palm rest, then the main
+        // keys, the navigation keys and the number pad, each in six rows.
+        part(-0.13, 0.2, 1, 0.5, 0.25, 0.012, ink, 0.05)
+        part(-0.13, 0.305, 1, 0.5, 0.045, 0.008, 0x121316)
+        for (let row = 0; row < 6; row++)
+          for (const [x, wide] of [
+            [-0.215, 0.31],
+            [-0.01, 0.068],
+            [0.078, 0.086],
+          ])
+            part(x, 0.105 + row * 0.034, 1.0155 - row * 0.0016, wide, 0.027, 0.007, keys, 0.05)
+        // Mouse on a black pad with a red stitched edge.
+        part(0.31, 0.2, 1, 0.3, 0.32, 0.003, 0xc8322d)
+        part(0.31, 0.2, 1, 0.282, 0.296, 0.005, 0x101114)
+        part(0.3, 0.21, 1.005, 0.07, 0.15, 0.026, ink)
+        part(0.3, 0.222, 1.031, 0.058, 0.1, 0.014, ink)
+        part(0.3, 0.158, 1.031, 0.01, 0.028, 0.006, 0x6d7178)
         break
       case 'bench':
       case 'table':
@@ -97,9 +109,11 @@ export function models(items: Fixture[]) {
         part(0.02, 0.455, 0.72, 0.16, 0.03, 0.1, 0x7f93a3, -0.5)
         break
       case 'monitor':
-        part(0, 0, 0, 0.4, 1, 0.045, charcoal)
-        part(0, -0.22, 0.04, 0.09, 0.25, 0.55, metal)
-        screen(0.2, 0.8, 0.23)
+        // Thin panel on a flat rectangular foot, with a slim neck behind it.
+        part(0, 0.08, 0, 0.42, 0.82, 0.022, ink)
+        part(0, -0.19, 0.02, 0.1, 0.13, 0.5, ink)
+        part(0, -0.11, 0.42, 0.2, 0.12, 0.2, ink)
+        screen(0.2, 0.8, 0.12)
         break
       case 'pc':
         part(0, 0, 0, 1, 0.96, 1, black)
