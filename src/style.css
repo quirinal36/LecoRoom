@@ -974,6 +974,237 @@ th:first-child {
 thead {
   color: var(--sub);
 }
+.courses {
+  margin-top: 44px;
+  scroll-margin-top: 20px;
+}
+.courses:focus {
+  outline: none;
+}
+.coursesHead {
+  max-width: 720px;
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 99px;
+  background: var(--pale);
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 680;
+}
+.coursesHead h2 {
+  display: block;
+  margin-top: 11px;
+  font-size: clamp(22px, 2.3vw, 28px);
+  line-height: 1.35;
+}
+.coursesHead p {
+  margin-top: 8px;
+  color: var(--sub);
+}
+.courseList {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+.course {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0f1c3a;
+  color: #fff;
+  overflow: hidden;
+}
+.preview img,
+.preview iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
+}
+.preview .play {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px 8px 11px;
+  border-radius: 99px;
+  background: var(--blue);
+  font-size: 14px;
+  font-weight: 670;
+}
+.preview:hover .play {
+  background: #143ccc;
+}
+.preview.soon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #e9effc, #f4f7fd);
+  color: #7684a0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.courseBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  padding: 18px 20px 20px;
+}
+.courseNo {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 760;
+  letter-spacing: 0;
+}
+.courseBody h3 {
+  margin-top: 2px;
+  font-size: 18px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.courseBody > p {
+  margin-top: 7px;
+  font-size: 14px;
+  color: #4f5d77;
+}
+.courseBody .courseMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.courseMeta b {
+  font-weight: 650;
+  color: #3c4a66;
+}
+.courseBody ul {
+  align-self: stretch;
+  margin: 13px 0 0;
+  padding: 12px 0 0 18px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.8;
+  color: #33415c;
+}
+.courseBody li::marker {
+  color: #a9b6cf;
+}
+.courseLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 14px;
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 660;
+}
+.courseLink:hover {
+  text-decoration: underline;
+}
+.course:first-child {
+  grid-column: 1 / -1;
+  flex-direction: row;
+}
+.course:first-child .preview {
+  flex: 0 0 46%;
+  aspect-ratio: auto;
+  min-height: 250px;
+}
+.course:first-child .courseBody {
+  padding: 24px 28px;
+}
+.course:first-child h3 {
+  font-size: 21px;
+}
+.courseAsk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: #eef2f9;
+}
+.courseAsk p {
+  margin-right: auto;
+  font-size: 14px;
+  color: #596882;
+}
+.courseAsk b {
+  margin-right: 10px;
+  color: #33415c;
+}
+.courseAsk .outline {
+  min-height: 42px;
+  padding: 0 15px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+@media (max-width: 1020px) {
+  .courseList {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 770px) {
+  .courses {
+    margin-top: 32px;
+  }
+  .courseList {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .course:first-child {
+    flex-direction: column;
+  }
+  .course:first-child .preview {
+    flex: none;
+    aspect-ratio: 16 / 9;
+    min-height: 0;
+  }
+  .course:first-child .courseBody {
+    padding: 18px 20px 20px;
+  }
+  .course:first-child h3 {
+    font-size: 18px;
+  }
+  .courseAsk {
+    flex-wrap: wrap;
+  }
+  .courseAsk p {
+    flex: 1 0 100%;
+  }
+  .courseAsk b {
+    display: block;
+  }
+  .courseAsk .outline {
+    flex: 1;
+  }
+}
 @media (min-width: 1021px) and (max-width: 1210px) {
   .wrap {
     width: calc(100% - 56px);

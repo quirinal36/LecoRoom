@@ -35,6 +35,7 @@ import { Slots, Summary } from './Panels'
 import { CheckoutForm, CompanyForm, DetailRows, MailForm, QuoteSheet } from './Forms'
 import { Dialog, Guide, History, Login } from './Dialogs'
 import Workstation from './Workstation'
+import Courses from './Courses'
 import { Footer, Privacy, Terms } from './Policy'
 import './style.css'
 const BookingTour = lazy(() =>
@@ -260,6 +261,9 @@ function App() {
               실습실 예약
             </a>
             <button onClick={guide}>공간·요금 안내</button>
+            <a href="#courses" onClick={() => setMenu(false)}>
+              AI 강의
+            </a>
             <button onClick={historyView}>내 예약</button>
             {v.me?.admin && (
               <button
@@ -289,7 +293,9 @@ function App() {
               전북 혁신도시
             </span>
             <h1>AI 실습실 대관 예약</h1>
-            <p>영상 편집부터 3D 게임 제작까지, 1인 1PC로 실습하세요.</p>
+            <p>
+              영상 편집부터 3D 게임 제작까지, 1인 1PC로 실습하세요. AI 강사가 상주해 강의도 맡길 수 있습니다.
+            </p>
             <button className="open-tour" onClick={() => setTour(true)}>
               <Box size={16} />
               3D 공간 투어
@@ -334,6 +340,7 @@ function App() {
             <ChevronRight size={15} />
           </button>
         </section>
+        <Courses tour={() => setTour(true)} />
       </main>
       <Footer demo={v.demo} open={show} />
       {tour && !modal && (
