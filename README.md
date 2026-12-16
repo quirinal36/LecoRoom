@@ -121,6 +121,10 @@ npm run test:browser
 | [카카오](https://better-auth.com/docs/authentication/kakao) | REST API 키를 `KAKAO_CLIENT_ID`로 등록하고 Client Secret과 닉네임 동의를 설정 | `https://room.letscoding.kr/api/auth/callback/kakao` |
 | [Google](https://better-auth.com/docs/authentication/google) | 웹 애플리케이션용 OAuth 클라이언트 ID와 Secret | `https://room.letscoding.kr/api/auth/callback/google` |
 
+**실계정 로컬 확인**　운영에 키를 올리기 전에 `.dev.vars.example`을 `.dev.vars`로 복사해 `BETTER_AUTH_SECRET`과 두 제공자의 키를 채우고 `npm run dev:auth`를 실행한다. [http://localhost:8788](http://localhost:8788)에서 로컬 테스트 로그인 대신 실제 카카오·Google 로그인이 동작한다. 주소는 `127.0.0.1`이 아닌 `localhost`로 열고, 각 콘솔에 `http://localhost:8788/api/auth/callback/kakao`와 `http://localhost:8788/api/auth/callback/google`을 리다이렉트 URI로 함께 등록한다. `.dev.vars`는 커밋되지 않는다.
+
+**관리자 지정**　운영에서 한 번 로그인한 뒤 `npx wrangler d1 execute DB --remote --command "SELECT id, name, createdAt FROM user"`로 본인 `id`를 확인해 `ADMIN_USER_IDS`에 등록한다.
+
 카카오 이메일 없이도 로그인하도록 내부 계정 식별에는 카카오 회원번호 기반의 발송 불가 주소를 쓴다. 이메일 자동 계정 연결은 껐다. 문서 수신처에는 담당자가 입력한 주소만 쓴다. 관리자 권한은 로그인 후 D1의 `user.id`를 검증해 `ADMIN_USER_IDS`에 쉼표로 구분해 등록한다.
 
 ### 견적·결제·알림·세금계산서

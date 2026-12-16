@@ -16,6 +16,8 @@
     "test:tour": "npm run mapper && node --import tsx tests/tour-browser.mjs",
     "dev": "npm run db:local && npm run build && npm run preview",
     "preview": "wrangler dev --local --ip 127.0.0.1 --port 8787 --var LOCAL_DEMO:true --show-interactive-dev-session=false",
+    "dev:auth": "npm run db:local && npm run build && npm run preview:auth",
+    "preview:auth": "wrangler dev --local --ip 127.0.0.1 --port 8788 --host localhost:8788 --var SITE_URL:http://localhost:8788 --show-interactive-dev-session=false",
     "test": "tsx --test tests/*.test.ts",
     "test:api": "node tests/integration.mjs",
     "test:browser": "node tests/browser.mjs",

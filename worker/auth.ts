@@ -22,7 +22,13 @@ export function auth(env: Env) {
     account: { accountLinking: { enabled: false }, encryptOAuthTokens: true },
     socialProviders: {
       ...(enabled.google && {
-        google: { clientId: env.GOOGLE_CLIENT_ID!, clientSecret: env.GOOGLE_CLIENT_SECRET! },
+        google: {
+          clientId: env.GOOGLE_CLIENT_ID!,
+          clientSecret: env.GOOGLE_CLIENT_SECRET!,
+          // Sign-in asks for the profile only. Without this, Google re-requests every scope the
+          // account once granted to another app in the same Cloud project and can reject the mix.
+          includeGrantedScopes: false,
+        },
       }),
       ...(enabled.kakao && {
         kakao: {

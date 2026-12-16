@@ -1,4 +1,5 @@
 # Example only. npm run dev uses local D1 and simulated providers without this file.
+# Copy to .dev.vars and fill the first five values to try real Kakao/Google accounts with npm run dev:auth.
 # Store real credentials with Cloudflare Workers secrets, never in client-side VITE_* variables.
 BETTER_AUTH_SECRET=
 KAKAO_CLIENT_ID=

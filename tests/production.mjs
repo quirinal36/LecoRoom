@@ -161,6 +161,13 @@ try {
   assert.equal((await (await post('/orders/' + order.id + '/cancel', {})).json()).status, 'cancel_requested')
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM slots').first()).n, 1)
   console.log('PASS simulated Kakao session, simulated Toss approval, replay and cancellation review')
+  // Signing out must end the session on the server, not only clear the browser cookie.
+  const out = await post('/auth/sign-out', {})
+  assert.ok(out.ok)
+  assert.match(out.headers.getSetCookie().join('\n'), /session_token=;/)
+  assert.equal((await (await mf.dispatchFetch(origin + '/api/snapshot', { headers: { cookie } })).json()).me, null)
+  assert.equal((await mf.dispatchFetch(origin + '/api/orders', { headers: { cookie } })).status, 401)
+  console.log('PASS sign-out invalidates the session')
   console.log('PASS production origin, auth schema, callbacks, blocked demo and foreign redirects')
 } finally {
   await mf.dispose()
