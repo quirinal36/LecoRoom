@@ -1,8 +1,9 @@
 // npm run bake: writes the tour's room as plain triangles and has Blender bake its
 // lighting into src/tour/lightmap.jpg. Set BLENDER if blender is not on the PATH.
+// npm run bake -- 301-tour.json bakes the exported arrangement instead of the default.
 // The lightmap coordinates come from the same unwrap() the tour runs, so they match.
 import { spawnSync } from 'node:child_process'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import * as T from 'three'
 
 // The scene draws two textures on a canvas. Their pixels do not matter for a bake.
@@ -19,11 +20,15 @@ Object.assign(globalThis, {
 
 const { buildRoom, fixtures } = await import('../src/mapper/scene')
 const { models } = await import('../src/mapper/models')
-const { initial, publicTour } = await import('../src/mapper/project')
+const { initial, publicTour, tourSchema } = await import('../src/mapper/project')
 const { atlas, stamp } = await import('../src/mapper/lightmap')
 const { ceiling } = await import('../src/mapper/room')
 
-const { layout, doors, furniture } = publicTour(initial)
+const options = process.argv.slice(2)
+const file = options[0]?.endsWith('.json') ? options.shift() : undefined
+const { layout, doors, furniture } = file
+  ? tourSchema.parse(JSON.parse(await readFile(file, 'utf8')))
+  : publicTour(initial)
 const room = buildRoom(layout, doors, true, true, furniture, true, new T.Texture(), new T.Texture())
 
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
@@ -94,15 +99,7 @@ await writeFile(
 console.log(surfaces.length + ' baked surfaces, ' + blockers.length + ' blockers')
 const { status } = spawnSync(
   process.env.BLENDER ?? 'blender',
-  [
-    '-b',
-    '-P',
-    'scripts/bake.py',
-    '--',
-    'output/bake/scene.json',
-    'src/tour/lightmap.jpg',
-    ...process.argv.slice(2),
-  ],
+  ['-b', '-P', 'scripts/bake.py', '--', 'output/bake/scene.json', 'src/tour/lightmap.jpg', ...options],
   { stdio: 'inherit' },
 )
 process.exit(status ?? 1)
