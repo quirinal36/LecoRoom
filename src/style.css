@@ -152,8 +152,7 @@ nav .active:after {
 }
 .login:hover,
 .outline:not(:disabled):hover,
-.month button:not(:disabled):hover,
-.stepper button:not(:disabled):hover {
+.month button:not(:disabled):hover {
   background: var(--pale);
   color: var(--blue);
   border-color: #b4c6ff;
@@ -468,34 +467,6 @@ h3 {
   color: var(--sub);
   font-size: 13px;
   gap: 4px;
-}
-.stepper {
-  border: 1px solid #dfe5ef;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  height: 29px;
-  overflow: hidden;
-}
-.stepper button {
-  width: 29px;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  color: #485a75;
-}
-.stepper svg {
-  width: 14px;
-  height: 14px;
-}
-.stepper button:disabled {
-  color: #c5cedd;
-}
-.stepper strong {
-  font-size: 13px;
-  min-width: 35px;
-  font-weight: 630;
-  text-align: center;
 }
 .slot {
   display: flex;

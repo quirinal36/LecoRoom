@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   ArrowRight,
   Check,
@@ -6,9 +5,7 @@ import {
   Clock3,
   FileText,
   Info,
-  Minus,
   Moon,
-  Plus,
   ReceiptText,
   Sun,
   Sunset,
@@ -21,7 +18,7 @@ import {
   periods,
   plan,
   price,
-  rooms,
+  bookable,
   slotKey,
   totals,
   unavailable,
@@ -29,7 +26,6 @@ import {
   won,
   type Line,
   type Picked,
-  type Room,
   type Snapshot,
 } from './lib/booking'
 const icons = { night: Moon, day: Sun, evening: Sunset }
@@ -44,12 +40,6 @@ export function Slots({
   items: Picked[]
   change: (a: Picked[]) => void
 }) {
-  const [count, setCount] = useState({ A: 1, B: 1 })
-  function changeCount(room: Room, n: number) {
-    setCount({ ...count, [room]: n })
-    if (items.some((s) => s.day === day && s.room === room))
-      change(items.map((s) => (s.day === day && s.room === room ? { ...s, people: n } : s)))
-  }
   return (
     <section className="panel slots">
       <div className="row">
@@ -59,8 +49,7 @@ export function Slots({
         </h2>
         <span className="date">{dateLabel(day)}</span>
       </div>
-      {rooms.map((room) => {
-        const n = items.find((l) => l.day === day && l.room === room)?.people ?? count[room]
+      {bookable.map((room) => {
         return (
           <div key={room} className="room" id={'room-' + room} tabIndex={-1}>
             <div className="row roomHead">
@@ -71,26 +60,9 @@ export function Slots({
                   최대 {capacity[room]}명
                 </span>
               </div>
-              <div className="stepper">
-                <button
-                  aria-label={room + '실 인원 줄이기'}
-                  disabled={n <= 1}
-                  onClick={() => changeCount(room, n - 1)}
-                >
-                  <Minus />
-                </button>
-                <strong aria-label={room + '실 이용 인원'}>{n}명</strong>
-                <button
-                  aria-label={room + '실 인원 늘리기'}
-                  disabled={n >= capacity[room]}
-                  onClick={() => changeCount(room, n + 1)}
-                >
-                  <Plus />
-                </button>
-              </div>
             </div>
             {periods.map((period) => {
-              const item = { room, day, period, people: n },
+              const item = { room, day, period },
                 key = slotKey(item),
                 Icon = icons[period]
               const picked = items.some((s) => slotKey(s) === key)
@@ -176,9 +148,7 @@ export function Summary({
                 </button>
               </div>
               <div className="row">
-                <span>
-                  {plan[l.period].hours} · {l.people}명
-                </span>
+                <span>{plan[l.period].hours}</span>
                 <strong>{won(l.total)}</strong>
               </div>
             </div>

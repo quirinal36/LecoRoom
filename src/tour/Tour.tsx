@@ -23,7 +23,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { capacity, type Room } from '../lib/booking'
+import { bookable, capacity, type Room } from '../lib/booking'
 import { type Camera, type TourData } from '../mapper/project'
 import { type Fixture, kinds, perks, types } from '../mapper/furniture'
 import { createScene } from '../mapper/scene'
@@ -75,6 +75,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
   const selected = useMemo(() => data.furniture.find((f) => f.id === id), [id, data])
   const area = selected ? walkArea(data.layout, selected) : walking ? current : focus
   const room = area ? roomOf(area) : undefined
+  const open = room && bookable.includes(room) ? room : undefined
   const list = useMemo(() => (area ? contents(data, area) : data.furniture), [data, area])
   const peers = useMemo(
     () => (selected?.group ? list.filter((f) => f.group === selected.group) : selected ? [selected] : []),
@@ -582,9 +583,9 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
           </div>
           {reserve && (
             <div className="vt-footer">
-              <button onClick={() => reserve(room)}>
+              <button onClick={() => reserve(open)}>
                 <CalendarDays />
-                {room ? room + '실 예약 일정 보기' : '예약 일정 보기'}
+                {open ? open + '실 예약 일정 보기' : '예약 일정 보기'}
                 <ArrowRight />
               </button>
             </div>

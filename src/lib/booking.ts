@@ -1,5 +1,7 @@
 export const rooms = ['A', 'B'] as const
 export type Room = (typeof rooms)[number]
+// Rooms that take reservations. B is closed for now and hidden from the booking screens.
+export const bookable: readonly Room[] = ['A']
 export const capacity = { A: 15, B: 12 }
 export const periods = ['night', 'day', 'evening'] as const
 export type Period = (typeof periods)[number]
@@ -34,11 +36,11 @@ export interface Slot {
   room: Room
   period: Period
 }
-export interface Picked extends Slot {
-  people: number
-}
+// A booking is for the whole room, so a line carries no headcount.
+export type Picked = Slot
 export const slotKey = (s: Slot) => [s.day, s.room, s.period].join('/')
-export const open = (s: Slot) => s.room === 'A' || s.period === 'evening' || weekday(s.day) === 0
+export const open = (s: Slot) =>
+  bookable.includes(s.room) && (s.room === 'A' || s.period === 'evening' || weekday(s.day) === 0)
 export const starts = (s: Slot) => Date.parse(s.day + 'T00:00:00+09:00') + plan[s.period].start * 3600000
 export function unavailable(s: Slot, now: number, taken: string[]) {
   if (!open(s)) return '미운영'
@@ -70,12 +72,10 @@ export function calculate(items: Picked[], now: number, taken: string[] = []): L
   if (!items.length) throw new BookingError('이용할 구간을 선택해 주세요.')
   const keys = new Set<string>()
   return items
-    .map(({ day, room, period, people }) => {
-      const item = { day, room, period, people }
+    .map(({ day, room, period }) => {
+      const item = { day, room, period }
       if (!rooms.includes(room) || !periods.includes(period) || !inRange(day, now))
         throw new BookingError('예약 가능한 날짜와 구간을 확인해 주세요.')
-      if (!Number.isInteger(people) || people < 1 || people > capacity[room])
-        throw new BookingError(room + '실은 1~' + capacity[room] + '명까지 이용할 수 있습니다.')
       if (keys.has(slotKey(item))) throw new BookingError('같은 구간을 두 번 담을 수 없습니다.')
       keys.add(slotKey(item))
       if (unavailable(item, now, taken))
@@ -143,5 +143,4 @@ export interface Snapshot {
   email: boolean
 }
 export const subject = (q: Quote) => '[렛츠코딩라운지] 대관 견적서 ' + q.id
-export const plainItems = (lines: Picked[]) =>
-  lines.map(({ day, room, period, people }) => ({ day, room, period, people }))
+export const plainItems = (lines: Picked[]) => lines.map(({ day, room, period }) => ({ day, room, period }))

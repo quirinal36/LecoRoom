@@ -7,7 +7,7 @@ import {
   plan,
   price,
   proofs,
-  rooms,
+  bookable,
   shift,
   slotKey,
   statuses,
@@ -119,7 +119,7 @@ export function Guide({ close }: { close: () => void }) {
         </p>
         <p>
           <Monitor />
-          A실 15명 · B실 12명 · 1인 1PC
+          A실 최대 15명 · 1인 1PC
         </p>
         <p>
           <Cpu />
@@ -139,7 +139,7 @@ export function Guide({ close }: { close: () => void }) {
           </tr>
         </thead>
         <tbody>
-          {rooms.flatMap((room) =>
+          {bookable.flatMap((room) =>
             periods.map((period) => (
               <tr key={room + period}>
                 <th>
@@ -234,7 +234,7 @@ export function History({
               onChange={(e) => setDate(e.target.value)}
             />
             <select aria-label="차단 호실" value={room} onChange={(e) => setRoom(e.target.value as Room)}>
-              {rooms.map((r) => (
+              {bookable.map((r) => (
                 <option key={r} value={r}>
                   {r}실
                 </option>

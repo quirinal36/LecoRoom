@@ -45,7 +45,6 @@ export async function makePDF(env: Env, q: Quote) {
     label(won(sum.total), 540, 249, 18, blue, true)
     label('이용일', 46, 294, 9, grey)
     label('호실 및 구간', 137, 294, 9, grey)
-    label('인원', 302, 294, 9, grey, true)
     label('기본료', 385, 294, 9, grey, true)
     label('주말 할인', 463, 294, 9, grey, true)
     label('공급가액', 549, 294, 9, grey, true)
@@ -54,7 +53,6 @@ export async function makePDF(env: Env, q: Quote) {
       const y = 322 + j * 23
       label(l.day, 46, y)
       label(l.room + '실   ' + plan[l.period].name + '   ' + plan[l.period].hours, 137, y, 9)
-      label(l.people + '명', 302, y, 10, ink, true)
       label(won(l.base), 385, y, 10, ink, true)
       label(l.discount ? '−' + won(l.discount) : '—', 463, y, 10, grey, true)
       label(won(l.net), 549, y, 10, ink, true)

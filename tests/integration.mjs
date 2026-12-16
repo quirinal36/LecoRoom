@@ -34,8 +34,8 @@ const days = Array.from({ length: 59 }, (_, i) =>
 const day = days.find((d) => new Date(d).getUTCDay() === 6 && !v.taken.some((k) => k.startsWith(d)))
 assert.ok(day)
 const items = [
-  { day, room: 'A', period: 'evening', people: 15 },
-  { day, room: 'B', period: 'evening', people: 12 },
+  { day, room: 'A', period: 'evening' },
+  { day, room: 'A', period: 'night' },
 ]
 const company = {
   company: '기관 테스트',
@@ -44,10 +44,10 @@ const company = {
   phone: '063-000-0000',
   email: 'buyer@example.invalid',
 }
-const base = { items, contact: '담당자', mobile: '01000000000', amount: 445500, proof: 'card', agreed: true }
+const base = { items, contact: '담당자', mobile: '01000000000', amount: 594000, proof: 'card', agreed: true }
 await guest('/orders', base, 401)
 await guest('/admin', undefined, 401)
-await guest('/quotes', { company, items: [{ ...items[1], period: 'night' }] }, 409)
+await guest('/quotes', { company, items: [{ ...items[1], room: 'B', period: 'evening' }] }, 409)
 const quote = (await a('/quotes', { company, items }, 201)).data
 assert.equal(
   quote.lines.reduce((sum, l) => sum + l.total, 0),
@@ -67,8 +67,8 @@ const i = attempts.findIndex((r) => r.status === 201)
 const [winner, other] = [contenders[i], contenders[1 - i]]
 const order = attempts[i].data
 try {
-  const partial = [{ day, room: 'A', period: 'day', people: 1 }, items[1]]
-  await other('/orders', { ...base, items: partial, amount: 742500 }, 409)
+  const partial = [{ day, room: 'A', period: 'day' }, items[1]]
+  await other('/orders', { ...base, items: partial, amount: 891000 }, 409)
   assert.equal((await guest('/snapshot')).data.taken.includes(day + '/A/day'), false)
   await other('/orders/' + order.id + '/cancel', {}, 409)
   const payment = { paymentKey: 'demo-' + order.id, orderId: order.id, amount: order.amount }

@@ -130,7 +130,7 @@ export function DetailRows({ lines }: { lines: Line[] }) {
       {lines.map((l) => (
         <div key={slotKey(l)} className="row">
           <span>
-            {l.day} · {l.room}실 {plan[l.period].name} · {l.people}명
+            {l.day} · {l.room}실 {plan[l.period].name}
             <small>
               {plan[l.period].hours}
               {l.discount ? ' · 주말 10% 할인' : ''}

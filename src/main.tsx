@@ -27,6 +27,7 @@ import {
   type Picked,
   type Quote,
   type Snapshot,
+  bookable,
 } from './lib/booking'
 import { api, confirmPayment, errorText } from './api'
 import Calendar, { hasTime } from './Calendar'
@@ -65,7 +66,7 @@ const readCart = (): Picked[] => {
     const stored: Picked[] = JSON.parse(sessionStorage.getItem('cart') || '[]')
     return stored.filter(
       (s) =>
-        ['A', 'B'].includes(s.room) &&
+        bookable.includes(s.room) &&
         ['night', 'day', 'evening'].includes(s.period) &&
         typeof s.day === 'string',
     )
@@ -313,8 +314,8 @@ function App() {
           </h3>
           <ul>
             <li>나잇은 선택한 날짜의 00시에 입실합니다. 자정 이후 이용할 날짜를 선택해 주세요.</li>
-            <li>B실은 월요일부터 토요일까지 이브닝만 운영하며 일요일에는 모든 구간을 이용할 수 있습니다.</li>
-            <li>여러 날짜와 두 실습실을 함께 예약할 수 있습니다. 연속 이용 시 추가 할인은 없습니다.</li>
+            <li>실습실 한 곳을 통째로 빌리는 요금이며 인원에 따라 달라지지 않습니다.</li>
+            <li>여러 날짜와 구간을 함께 예약할 수 있습니다. 연속 이용 시 추가 할인은 없습니다.</li>
           </ul>
           <button className="outline" onClick={guide}>
             <Monitor size={17} />

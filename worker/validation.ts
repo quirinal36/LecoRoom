@@ -10,7 +10,12 @@ const text = (max: number) =>
     .regex(/^[^\p{Cc}\p{Cf}]+$/u)
 export const slot = z.object({ room: z.enum(rooms), period: z.enum(periods), day: z.iso.date() }).strict()
 export const items = z
-  .array(slot.extend({ people: z.number().int().min(1).max(15) }))
+  // Older pages still send a headcount. It is accepted and dropped.
+  .array(
+    slot
+      .extend({ people: z.number().optional() })
+      .transform(({ day, room, period }) => ({ day, room, period })),
+  )
   .min(1)
   .max(366)
 export const company = z

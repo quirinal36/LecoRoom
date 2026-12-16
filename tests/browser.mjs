@@ -34,7 +34,6 @@ try {
     const fill = (name, value) => page.locator('dialog input[name="' + name + '"]').fill(value)
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.locator('.room').first().locator('button.slot:enabled').last().click()
-    await click('A실 인원 늘리기')
     await click('견적서 작성')
     for (const [name, value] of Object.entries({
       company: '테스트교육원',
