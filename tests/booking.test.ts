@@ -27,13 +27,18 @@ test('KST dates include today and day 60 only, including across a year', () => {
   assert.equal(inRange('2027-01-00', now), false)
   assert.equal(unavailable(pick(today), now, []), '마감')
   assert.equal(unavailable(pick(today, 'A', 'evening'), now, []), '')
-  assert.equal(unavailable(pick(sat, 'A', 'night'), Date.parse(sat + 'T00:00:00+09:00'), []), '마감')
+  assert.equal(unavailable(pick(sat, 'A', 'evening'), Date.parse(sat + 'T18:00:00+09:00'), []), '마감')
+})
+test('night takes no reservations on any date', () => {
+  for (const day of [fri, sat, sun]) {
+    assert.equal(unavailable(pick(day, 'A', 'night'), now, []), '미운영')
+    assert.throws(() => amount(pick(day, 'A', 'night')))
+  }
 })
 test('price is per room, no consecutive discount, weekends before VAT', () => {
   assert.equal(amount(pick(fri)), 660000)
   assert.equal(amount(pick(fri), pick(sat)), 1254000)
-  assert.equal(amount(pick(sat, 'A', 'evening'), pick(sat, 'A', 'night')), 594000)
-  assert.equal(amount(pick(sat, 'A', 'night')), 297000)
+  assert.equal(amount(pick(sat, 'A', 'evening'), pick(sun, 'A', 'evening')), 594000)
   assert.deepEqual(totals(calculate([pick(sat, 'A', 'evening')], now)), {
     base: 300000,
     discount: 30000,

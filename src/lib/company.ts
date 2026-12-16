@@ -1,0 +1,25 @@
+// The operator's public details, shown in the footer and the policies.
+// An empty value is left off the screen, so fill in only what is confirmed.
+export const company = {
+  name: '주식회사 렛츠코딩',
+  service: '렛츠코딩라운지',
+  ceo: '이형구',
+  businessNo: '377-86-04119',
+  mailOrder: '2026-전주덕진-0865',
+  address: '전북특별자치도 전주시 덕진구 권삼득로 333, 3층 304-8호',
+  phone: '063-714-2536',
+  email: 'leehg@letscoding.kr',
+  privacyOfficer: '이형구',
+}
+const labels: [keyof typeof company, string][] = [
+  ['ceo', '대표'],
+  ['businessNo', '사업자등록번호'],
+  ['mailOrder', '통신판매업 신고'],
+  ['address', '주소'],
+  ['phone', '전화'],
+  ['email', '이메일'],
+]
+export const companyFacts = labels
+  .filter(([key]) => company[key])
+  .map(([key, label]) => label + ' ' + company[key])
+export const policyDate = '2026년 12월 16일'

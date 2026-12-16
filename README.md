@@ -69,7 +69,7 @@ npm run dev
 
 | 위치 | 내용 |
 | --- | --- |
-| [src/lib/booking.ts](src/lib/booking.ts) | 서울 시간으로 오늘부터 60일 뒤까지, 나잇의 실제 입실일, 예약을 받는 호실(`bookable`, 현재 A실만), 주말 할인과 부가세 계산 |
+| [src/lib/booking.ts](src/lib/booking.ts) | 서울 시간으로 오늘부터 60일 뒤까지, 예약을 받는 호실(`bookable`, 현재 A실만)과 받지 않는 구간(`closed`, 현재 나잇), 주말 할인과 부가세 계산 |
 | [src](src) | 반응형 달력, 여러 구간 선택, 기관 견적서, 결제, 내 예약과 운영 관리 |
 | [worker/index.ts](worker/index.ts) | API 라우팅, 요청 출처 확인, 관리자와 본인 권한 |
 | [migrations](migrations) | Better Auth, 견적, 주문, 호실 점유와 후속 작업 스키마 |

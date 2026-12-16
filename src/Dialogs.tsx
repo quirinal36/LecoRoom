@@ -156,8 +156,8 @@ export function Guide({ close }: { close: () => void }) {
         </tbody>
       </table>
       <p className="notice">
-        부가세 포함 금액입니다. 토·일요일 10% 할인을 적용하며 연속 이용 할인은 없습니다. 나잇은 실제 입실일
-        00시에 시작합니다.
+        부가세 포함 금액입니다. 토·일요일 10% 할인을 적용하며 연속 이용 할인은 없습니다. 나잇은 현재 운영하지
+        않습니다.
       </p>
       <button className="primary full" onClick={close}>
         예약 일정 선택하기

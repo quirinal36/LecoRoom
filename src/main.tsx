@@ -35,6 +35,7 @@ import { Slots, Summary } from './Panels'
 import { CheckoutForm, CompanyForm, DetailRows, MailForm, QuoteSheet } from './Forms'
 import { Dialog, Guide, History, Login } from './Dialogs'
 import Workstation from './Workstation'
+import { Footer, Privacy, Terms } from './Policy'
 import './style.css'
 const BookingTour = lazy(() =>
   import('./tour/BookingTour').catch(() => ({
@@ -58,6 +59,8 @@ const titles = {
   my: '내 예약',
   admin: '운영 관리',
   account: '내 계정',
+  terms: '운영 정책',
+  privacy: '개인정보처리방침',
 }
 type Modal = keyof typeof titles | ''
 type AfterLogin = 'checkout' | 'my' | ''
@@ -65,10 +68,7 @@ const readCart = (): Picked[] => {
   try {
     const stored: Picked[] = JSON.parse(sessionStorage.getItem('cart') || '[]')
     return stored.filter(
-      (s) =>
-        bookable.includes(s.room) &&
-        ['night', 'day', 'evening'].includes(s.period) &&
-        typeof s.day === 'string',
+      (s) => bookable.includes(s.room) && ['day', 'evening'].includes(s.period) && typeof s.day === 'string',
     )
   } catch {
     return []
@@ -324,7 +324,7 @@ function App() {
             예약 안내
           </h3>
           <ul>
-            <li>나잇은 선택한 날짜의 00시에 입실합니다. 자정 이후 이용할 날짜를 선택해 주세요.</li>
+            <li>나잇(00:00 – 08:00)은 현재 운영하지 않습니다.</li>
             <li>실습실 한 곳을 통째로 빌리는 요금이며 인원에 따라 달라지지 않습니다.</li>
             <li>여러 날짜와 구간을 함께 예약할 수 있습니다. 연속 이용 시 추가 할인은 없습니다.</li>
           </ul>
@@ -335,10 +335,7 @@ function App() {
           </button>
         </section>
       </main>
-      <footer className="wrap row">
-        <span>주식회사 렛츠코딩　·　렛츠코딩라운지</span>
-        {v.demo && <span>로컬 테스트 환경</span>}
-      </footer>
+      <Footer demo={v.demo} open={show} />
       {tour && !modal && (
         <Suspense
           fallback={
@@ -358,6 +355,8 @@ function App() {
       {modal && (
         <Dialog key={modal} title={titles[modal]} close={close}>
           {modal === 'guide' && <Guide close={close} />}
+          {modal === 'terms' && <Terms />}
+          {modal === 'privacy' && <Privacy />}
           {modal === 'login' && (
             <Login
               v={v}

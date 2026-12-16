@@ -716,6 +716,47 @@ footer {
   font-size: 13px;
   color: #727f96;
 }
+footer {
+  border-top: 1px solid #e3e8f0;
+  margin-top: 24px;
+  line-height: 1.7;
+}
+footer > .row > b {
+  color: #4a566b;
+}
+footer nav {
+  display: flex;
+  gap: 16px;
+}
+footer nav button {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  font: inherit;
+  color: #4a566b;
+  cursor: pointer;
+}
+footer nav button:hover {
+  text-decoration: underline;
+}
+footer p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.policy ul {
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--sub);
+}
+.policy table {
+  font-size: 13px;
+}
+.policy td,
+.policy th {
+  text-align: left;
+  vertical-align: top;
+}
 .loading {
   display: grid;
   place-content: center;

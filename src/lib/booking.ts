@@ -39,8 +39,12 @@ export interface Slot {
 // A booking is for the whole room, so a line carries no headcount.
 export type Picked = Slot
 export const slotKey = (s: Slot) => [s.day, s.room, s.period].join('/')
+// Periods that take no reservations on any date. They stay on screen, greyed out.
+export const closed: readonly Period[] = ['night']
 export const open = (s: Slot) =>
-  bookable.includes(s.room) && (s.room === 'A' || s.period === 'evening' || weekday(s.day) === 0)
+  bookable.includes(s.room) &&
+  !closed.includes(s.period) &&
+  (s.room === 'A' || s.period === 'evening' || weekday(s.day) === 0)
 export const starts = (s: Slot) => Date.parse(s.day + 'T00:00:00+09:00') + plan[s.period].start * 3600000
 // Every date from one day to another, both included.
 export const between = (from: string, to: string) =>
