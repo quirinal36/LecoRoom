@@ -71,7 +71,7 @@ type Props = {
   estimated?: boolean
 }
 
-export default function Tour({ data, close, reserve, admin, estimated = true, embedded }: Props) {
+export default function Tour({ data: given, close, reserve, admin, estimated = true, embedded }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const scene = useRef<ReturnType<typeof createScene> | null>(null)
@@ -85,7 +85,9 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
   const [lit, setLit] = useState(false),
     [curtain, setCurtain] = useState(true)
   const inside = !!embedded
-  const post = useMemo(() => (inside ? reception(data) : undefined), [data, inside])
+  const post = useMemo(() => (inside ? reception(given) : undefined), [given, inside])
+  // With a guide in, the plan is the one her desk has been moved into.
+  const data = post?.data ?? given
   const guide = post?.guide
   const start = (a: Area) =>
     post && a === '로비' ? greeting(data, post.guide, post.desk) : entry(data.layout, a)
@@ -124,6 +126,11 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
     if (!f || f.kind !== 'monitor' || !f.group) return f
     return data.furniture.find((p) => p.group === f.group && p.kind === 'pc') ?? f
   }, [tip, data])
+  // The guide's desk answers for the guide.
+  function touched(e: { clientX: number; clientY: number }) {
+    const hit = scene.current?.pick(e.clientX, e.clientY)
+    return hit && hit === post?.desk?.id ? guideId : hit
+  }
   function choose(f?: Fixture) {
     interrupt()
     setId(f?.id ?? '')
@@ -167,7 +174,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
         setLit(true),
       )
       scene.current = world
-      world.setRoom(data.layout, data.doors, true, data.furniture)
+      world.setRoom(data.layout, data.doors, true, data.furniture, given.furniture)
       if (guide) {
         // The guide's words hang over its head while the visitor can see it.
         world.watch(() => {
@@ -177,7 +184,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
           // Up close the head nears the top of the picture; the words stay inside it.
           if (el && at) el.style.transform = 'translate(' + at.left + 'px,' + Math.max(at.top, 76) + 'px)'
         })
-        world.setGuide({ ...guide, name: guideName, model: embedded?.model, desk: post.desk })
+        world.setGuide({ ...guide, name: guideName, model: embedded?.model })
       }
     } catch {
       fallback()
@@ -188,8 +195,8 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
       scene.current = null
       drag.current = null
     }
-  }, [mode, data, walking, failed, interrupt, guide, post])
-  inLobby.current = !walking || (current === '로비' && !seated)
+  }, [mode, data, walking, failed, interrupt, guide, given])
+  inLobby.current = !walking || (current === (guide ? walkArea(data.layout, guide) : '로비') && !seated)
   const line = embedded?.say
   const spoken = useRef(line)
   useEffect(() => {
@@ -323,7 +330,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
             onPointerMove={(e) => {
               const d = drag.current
               if (!d && e.pointerType === 'mouse') {
-                const hit = scene.current?.pick(e.clientX, e.clientY)
+                const hit = touched(e)
                 setTip((old) => (hit ? { id: hit, x: e.clientX, y: e.clientY } : old && null))
               }
               if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return
@@ -339,7 +346,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
             }}
             onPointerUp={(e) => {
               if (drag.current && !drag.current.moved) {
-                const hit = scene.current?.pick(e.clientX, e.clientY)
+                const hit = touched(e)
                 if (hit === guideId) embedded?.talk()
                 else choose(data.furniture.find((f) => f.id === hit))
               }

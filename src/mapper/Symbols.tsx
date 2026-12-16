@@ -1,5 +1,6 @@
 import type { PointerEvent } from 'react'
 import { types, type Fixture } from './furniture'
+import { staffGap } from '../tour/space'
 
 export function Symbols({
   items,
@@ -32,7 +33,9 @@ export function Symbols({
                     ? '#f1c997'
                     : kind === 'board'
                       ? 'white'
-                      : '#34445e'
+                      : kind === 'counter'
+                        ? '#6b3f22'
+                        : '#34445e'
           return (
             <g
               key={id}
@@ -89,6 +92,28 @@ export function Symbols({
                   rx=".025"
                   fill="#283550"
                 />
+              )}
+              {kind === 'counter' && (
+                // The brass line marks the side guests walk up to; the dot is where the guide stands.
+                <g pointerEvents="none">
+                  <rect
+                    x={-w * 0.46}
+                    y={d * 0.26}
+                    width={w * 0.92}
+                    height={d * 0.13}
+                    rx=".02"
+                    fill="#e3bd6c"
+                  />
+                  <circle
+                    cy={-d / 2 - staffGap}
+                    r=".17"
+                    fill="#fff"
+                    stroke="#005fea"
+                    strokeWidth=".03"
+                    strokeDasharray=".07 .05"
+                  />
+                  <circle cy={-d / 2 - staffGap} r=".07" fill="#005fea" />
+                </g>
               )}
               {kind === 'pc' && <circle cy={d * 0.23} r=".033" fill="#9af1cf" />}
             </g>

@@ -14,6 +14,7 @@ export const kinds = [
   'projector',
   'inkjet',
   'laser',
+  'counter',
   'other',
 ] as const
 export type Kind = (typeof kinds)[number]
@@ -30,6 +31,7 @@ export const types: Record<Kind, string> = {
   projector: '프로젝터',
   inkjet: '잉크젯 복합기',
   laser: '레이저 복합기',
+  counter: '컨시어지 데스크',
   other: '기타 집기',
 }
 export const specs = 'AMD 3400급 · RAM 16GB · SSD 512GB'
@@ -47,6 +49,7 @@ const sizes: Record<Kind, [number, number, number, number]> = {
   projector: [0.34, 0.29, 0.32, ceiling - 0.32],
   inkjet: [0.38, 0.35, 0.24, 0.66],
   laser: [0.42, 0.4, 0.34, 0.66],
+  counter: [1.6, 0.56, 1.06, 0],
   other: [0.5, 0.45, 0.66, 0],
 }
 const about: Partial<Record<Kind, string>> = {
@@ -58,6 +61,7 @@ const about: Partial<Record<Kind, string>> = {
   display: '발표 자료나 실습 화면을 함께 볼 수 있어요.',
   projector: '수업 자료를 큰 화면으로 공유할 때 사용해요.',
   inkjet: '컬러 인쇄와 스캔, 복사, 팩스를 할 수 있는 잉크젯 복합기입니다.',
+  counter: '방문 안내와 예약 상담을 받는 로비 데스크입니다.',
   laser: '문서를 빠르게 인쇄하고 복사할 수 있는 레이저 복합기입니다.',
 }
 // Selling points shown when a visitor points at a fixture in the tour.

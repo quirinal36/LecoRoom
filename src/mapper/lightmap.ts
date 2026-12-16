@@ -12,13 +12,16 @@ export const exposure = 5.6
 
 // Identifies the arrangement a lightmap was baked for. The tour falls back to live
 // lighting when a partition, a door or a piece of furniture has moved since the bake.
+// The concierge desk is left out of the bake and brings its own shadow, so it may move freely.
 export function stamp(layout: Layout, doors: DoorPlan, items: Fixture[]) {
   const text = JSON.stringify([
     atlas,
     density,
     layout,
     doors,
-    items.map((f) => [f.kind, f.x, f.y, f.z, f.width, f.depth, f.height, f.angle]),
+    items
+      .filter((f) => f.kind !== 'counter')
+      .map((f) => [f.kind, f.x, f.y, f.z, f.width, f.depth, f.height, f.angle]),
   ])
   let hash = 0x811c9dc5
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)

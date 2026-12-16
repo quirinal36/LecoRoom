@@ -3,6 +3,7 @@ import {
   Armchair,
   ArrowLeft,
   Box,
+  ConciergeBell,
   Copy,
   Download,
   Eye,
@@ -21,7 +22,7 @@ import { round } from './room'
 import { walkArea } from './navigation'
 import type { Editor } from './useProject'
 import Tour from '../tour/Tour'
-import { titleOf, contents } from '../tour/space'
+import { titleOf, contents, placeDesk, staffFits } from '../tour/space'
 import './furniture.css'
 
 const uid = () => crypto.randomUUID()
@@ -124,6 +125,7 @@ export default function FurnitureEditor({
   const group = (f: Fixture) => (linked && f.group ? list.filter((p) => p.group === f.group) : [f])
   const current = active ? group(active) : []
   const data = publicTour(project)
+  const desk = list.find((f) => f.kind === 'counter')
 
   function update(changes: Fixture[], extra = false) {
     if (!changes.every(fits)) {
@@ -181,6 +183,17 @@ export default function FurnitureEditor({
         : [item(kind, uid(), 1.14 + i * (item(kind, '', 0, 0).width + 0.1), 2.66)],
     )
     update(row.flat(), true)
+  }
+  // Bring the desk in where the first screen puts it by itself, to be moved from there.
+  function addDesk() {
+    const placed = placeDesk(project)
+    if (!placed || placed.plan.furniture.length > maxItems) {
+      warn('로비에 데스크를 놓을 자리가 없습니다. 아래 목록에서 컨시어지 데스크를 골라 추가해 주세요.')
+      return
+    }
+    warn('')
+    change(placed.plan)
+    select(placed.desk.id)
   }
   function duplicate(items: Fixture[]) {
     if (!items.length) return
@@ -367,6 +380,18 @@ export default function FurnitureEditor({
             추가
           </button>
         </div>
+        {!desk && (
+          <div className="fe-desk">
+            <p>
+              첫 화면의 컨시어지 데스크는 지금 자동으로 배치됩니다. 도면에 놓으면 직접 옮기고 돌릴 수
+              있습니다.
+            </p>
+            <button className="secondary" onClick={addDesk}>
+              <ConciergeBell />
+              컨시어지 데스크를 도면에 놓기
+            </button>
+          </div>
+        )}
         {notice && (
           <p role="status" className="fe-notice">
             {notice}
@@ -426,6 +451,13 @@ export default function FurnitureEditor({
                 />
               ))}
             </div>
+            {active.kind === 'counter' && (
+              <small className={staffFits(project, active) ? '' : 'fe-notice'}>
+                {staffFits(project, active)
+                  ? '금색 선이 손님을 맞는 앞면이고, 파란 점이 직원이 서는 자리입니다.'
+                  : '직원이 서는 자리(파란 점)가 벽이나 다른 집기와 겹칩니다. 데스크를 옮기거나 돌려 주세요.'}
+              </small>
+            )}
             <div className="fe-divider" />
             <label className="fe-link">
               <input

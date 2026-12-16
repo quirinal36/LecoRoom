@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { counter } from './space'
+import type { Fixture } from '../mapper/furniture'
 
 // The same numbers every time, so the stone looks the same on every visit.
 function dice(seed: number) {
@@ -109,9 +109,6 @@ function plaque() {
   pen.lineTo(498, 244)
   pen.closePath()
   pen.fill()
-  pen.font = "500 50px 'Pretendard Variable', 'Malgun Gothic', sans-serif"
-  pen.letterSpacing = '22px'
-  pen.fillText('예약 안내', 512 + 11, 318)
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
   texture.anisotropy = 8
@@ -120,9 +117,18 @@ function plaque() {
 
 // A hotel concierge's desk: fluted walnut between marble ends, under a marble top trimmed in brass.
 // It stands on the floor about its own middle; local +Z is the side guests walk up to.
-export function buildCounter(reflections: T.Texture) {
-  const { wide: W, deep: D, tall: H } = counter
+// `changed` is called once the house badge on its front has arrived.
+export function buildCounter(
+  { width, depth, height }: Pick<Fixture, 'width' | 'depth' | 'height'>,
+  reflections: T.Texture,
+  changed?: () => void,
+) {
+  // Widened, the desk gets more reeds, not fatter ones. Below the size its parts need, it shrinks whole.
+  const W = Math.max(1.2, width),
+    D = Math.max(0.4, depth),
+    H = Math.max(0.9, height)
   const group = new T.Group()
+  group.scale.set(width / W, height / H, depth / D)
   const stoneMap = marble()
   const shiny = { envMap: reflections }
   const stone = new T.MeshStandardMaterial({
@@ -238,14 +244,41 @@ export function buildCounter(reflections: T.Texture) {
   for (const side of [-1, 1])
     box(0.012, high - low, 0.034, brass, (side * panel) / 2, (low + high) / 2, front - 0.016)
   const words = new T.Mesh(
-    new T.PlaneGeometry(0.6, 0.225),
+    new T.PlaneGeometry(0.46, 0.1725),
     new T.MeshBasicMaterial({ map: plaque(), transparent: true, depthWrite: false }),
   )
-  words.position.set(0, (low + high) / 2 + 0.03, front - 0.002)
+  words.position.set(0, low + 0.1, front - 0.002)
   group.add(words)
+  // The house badge, set in a brass ring above the words.
+  // Imported only now: the bake script loads this file outside the bundler, where a picture is no module.
+  const emblem = new T.Texture()
+  void import('./badge.png').then(({ default: url }) =>
+    new T.ImageLoader().load(url, (image) => {
+      emblem.image = image
+      emblem.needsUpdate = true
+      changed?.()
+    }),
+  )
+  emblem.colorSpace = T.SRGBColorSpace
+  emblem.anisotropy = 8
+  const round = 0.25
+  const seal = new T.Mesh(
+    new T.CircleGeometry(round, 64),
+    new T.MeshBasicMaterial({ map: emblem, transparent: true }),
+  )
+  seal.position.set(0, high - 0.06 - round, front - 0.001)
+  group.add(seal)
+  const rim = add(
+    new T.TorusGeometry(round + 0.006, 0.006, 12, 96),
+    brass,
+    0,
+    high - 0.06 - round,
+    front - 0.003,
+  )
+  rim.castShadow = false
 
   // The side the guide works from: a lower top for her papers.
-  box(inner, 0.03, D - 0.2, walnut, 0, 0.74, -0.07)
+  box(inner, 0.03, D - 0.2, walnut, 0, H - 0.32, -0.07)
 
   // A banker's lamp: brass foot and stem, green glass shade, and the light it throws on the stone.
   const lamp = -W / 2 + 0.34

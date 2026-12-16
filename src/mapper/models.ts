@@ -43,6 +43,9 @@ export function models(items: Fixture[]) {
       part(0.4, depth * 0.54, bottom + height * 0.025, 0.035, 0.03, height * 0.016, 0x57fdcc)
     }
     switch (f.kind) {
+      case 'counter':
+        // Built in finer detail by buildCounter().
+        break
       case 'desk':
         // Desker desk: black laminate on birch plywood, with slim steel legs at the corners.
         part(0, 0, 0.945, 1, 1, 0.035, 0xd8bf8e)

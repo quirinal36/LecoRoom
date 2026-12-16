@@ -38,6 +38,28 @@ try {
   await click('실행 취소')
   assert.deepEqual((await store()).furniture, before.furniture)
   await snap('furniture')
+  // The concierge desk comes in where the first screen puts it, then moves and turns like the rest.
+  await click('컨시어지 데스크를 도면에 놓기')
+  const desk = async () => (await store()).furniture.find((f) => f.kind === 'counter')
+  const placed = await desk()
+  assert.equal(
+    (await store()).furniture.some((f) => f.id === 'lobby-bench'),
+    false,
+  )
+  assert.equal(await p.getByRole('button', { name: '컨시어지 데스크를 도면에 놓기' }).count(), 0)
+  await click('90도 회전')
+  await p.getByLabel('회전', { exact: true }).fill('30')
+  await p.keyboard.press('Enter')
+  assert.equal((await desk()).angle, 30)
+  const box = await el('.fe [data-fixture=concierge] > rect').boundingBox()
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await p.mouse.down()
+  await p.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2 + 60, { steps: 5 })
+  await p.mouse.up()
+  assert.ok((await desk()).y > placed.y + 0.3)
+  await snap('desk')
+  while (await desk()) await click('실행 취소')
+  assert.deepEqual((await store()).furniture, before.furniture)
   await click('추가')
   await click('90도 회전')
   assert.equal((await store()).furniture.at(-1).angle, 90)

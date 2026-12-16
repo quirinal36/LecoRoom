@@ -405,7 +405,7 @@ export function createScene(
   let furniture: T.InstancedMesh | undefined
   let selection: T.Mesh | undefined
   let light: T.Texture | undefined
-  let latest: [Layout, DoorPlan, boolean, Fixture[]] | undefined
+  let latest: [Layout, DoorPlan, boolean, Fixture[], Fixture[]] | undefined
   let closed = false
   // Indoors this stands in for bounced light: the lamps already light the floor,
   // so upward faces get less of it than the ceiling does.
@@ -502,10 +502,12 @@ export function createScene(
   controls?.addEventListener('change', draw)
   resize()
   const world = {
-    setRoom(layout: Layout, doors: DoorPlan, show: boolean, items: Fixture[] = []) {
-      latest = [layout, doors, show, items]
+    // `published` is the arrangement the light may have been baked for, when `items` differs from it
+    // only by the place the page itself made for the concierge desk.
+    setRoom(layout: Layout, doors: DoorPlan, show: boolean, items: Fixture[] = [], published = items) {
+      latest = [layout, doors, show, items, published]
       // Use the bake only for the arrangement it was made for.
-      const lit = show && baked?.stamp === stamp(layout, doors, items) ? light : undefined
+      const lit = show && baked?.stamp === stamp(layout, doors, published) ? light : undefined
       if (room) {
         scene.remove(room)
         dispose(room)
@@ -515,6 +517,14 @@ export function createScene(
       if (visitor && !pov) shell.scale.y = 0.24
       furniture = models(items)
       room.add(shell, furniture, screens(items))
+      for (const f of items) {
+        if (f.kind !== 'counter') continue
+        const desk = buildCounter(f, reflections.texture, () => closed || draw())
+        desk.position.set(f.x, f.z, f.y)
+        desk.rotation.y = (-f.angle * Math.PI) / 180
+        desk.traverse((part) => (part.userData.fixture = f.id))
+        room.add(desk)
+      }
       scene.add(room)
       draw()
     },
@@ -532,20 +542,20 @@ export function createScene(
       const person = guide ? (ray.intersectObject(guide.group, true)[0]?.distance ?? Infinity) : Infinity
       for (const hit of ray.intersectObject(room, true)) {
         if (hit.distance > person) break
+        const { fixture } = hit.object.userData
+        if (fixture) {
+          // Not the light and shadow the desk casts around itself.
+          if (hit.object instanceof T.Mesh && !hit.object.material.transparent) return fixture
+          continue
+        }
         if (hit.object instanceof T.InstancedMesh && hit.instanceId !== undefined)
           return hit.object.userData.ids[hit.instanceId]
         if (hit.object instanceof T.Mesh && !hit.object.material.transparent) return
       }
       if (person < Infinity) return guideId
     },
-    // Stand the guide at a spot on the floor plan, with the desk she works at if she has one, or take her away.
-    setGuide(spot?: {
-      x: number
-      y: number
-      name: string
-      model?: string | Films
-      desk?: { x: number; y: number; facing: number }
-    }) {
+    // Stand the guide at a spot on the floor plan, or take her away.
+    setGuide(spot?: { x: number; y: number; name: string; model?: string | Films }) {
       if (guide) {
         scene.remove(guide.group)
         dispose(guide.group)
@@ -557,12 +567,6 @@ export function createScene(
       if (spot) {
         guide = buildGuide(spot.name, spot.model, () => closed || draw())
         guide.group.position.set(spot.x, 0, spot.y)
-        if (spot.desk) {
-          const desk = buildCounter(reflections.texture)
-          desk.position.set(spot.desk.x - spot.x, 0, spot.desk.y - spot.y)
-          desk.rotation.y = spot.desk.facing
-          guide.group.add(desk)
-        }
         scene.add(guide.group)
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) idle()
       }

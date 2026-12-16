@@ -1,8 +1,7 @@
 import type { Camera, TourData } from '../mapper/project'
 import { depth, type Layout, type Point } from '../mapper/room'
-import type { Fixture } from '../mapper/furniture'
 import { walkArea, walkClear, walkObstacles } from '../mapper/navigation'
-import { item } from '../mapper/furniture'
+import { fits, item, rotate, type Fixture } from '../mapper/furniture'
 import type { Room } from '../lib/booking'
 
 export type Area = ReturnType<typeof walkArea>
@@ -54,43 +53,74 @@ export function guideSpot(data: TourData): Fixture {
     }
   return { ...item('other', '', spot.x, spot.y), width: 0.44, depth: 0.44, height: 1.66 }
 }
-// The front desk, in metres: how wide, how deep and how tall it stands.
-export const counter = { wide: 1.6, deep: 0.56, tall: 1.06 }
-type Desk = Point & { facing: number }
-// The guide's place of work: where she stands, what a visitor cannot walk through, and her desk.
-// The desk stands across the corner by the glass room, turned to whoever comes in; `facing` is the
-// way its front looks, as an angle from plan south towards plan east.
-// A lobby with no room for it gets the guide alone.
-export function reception(data: TourData): { guide: Point; solid: Fixture; desk?: Desk } {
-  const l = data.layout
-  const desk = { x: l.left - 0.85, y: (l.top + l.bottom) / 2 - 0.15, facing: -Math.PI / 4 }
-  const out = { x: Math.sin(desk.facing), y: Math.cos(desk.facing) }
-  const along = (ahead: number, aside = 0) => ({
-    x: desk.x + out.x * ahead + out.y * aside,
-    y: desk.y + out.y * ahead - out.x * aside,
-  })
-  const guide = along(-0.6)
-  const obstacles = walkObstacles(data)
-  const free = [guide, desk, ...[-1, 0, 1].map((side) => along(0.7, (side * counter.wide) / 2))]
-  if (!free.every((p) => walkArea(l, p) === '로비' && walkClear(p, obstacles))) {
+// How far behind the concierge desk the guide stands.
+export const staffGap = 0.32
+// A point so far in front of a desk's middle, and so far to the side.
+function before(desk: Fixture, ahead: number, aside = 0): Point {
+  const p = rotate(aside, ahead, desk.angle)
+  return { x: desk.x + p.x, y: desk.y + p.y }
+}
+export const staffSpot = (desk: Fixture) => before(desk, -desk.depth / 2 - staffGap)
+export const staffFits = (data: Omit<TourData, 'format'>, desk: Fixture) =>
+  walkClear(staffSpot(desk), walkObstacles(data))
+
+// A floor plan with the concierge desk in. A desk placed in the furniture editor stays exactly where it
+// is. Without one, it takes the place of the lobby's bench or table nearest the glass room, which is
+// cleared away, or else stands across the corner by the glass room. Nothing when there is no room.
+export function placeDesk<P extends Omit<TourData, 'format'>>(
+  plan: P,
+): { plan: P; desk: Fixture } | undefined {
+  const own = plan.furniture.find((f) => f.kind === 'counter')
+  if (own) return { plan, desk: own }
+  const l = plan.layout
+  const old = plan.furniture
+    .filter((f) => (f.kind === 'bench' || f.kind === 'table') && !f.group && walkArea(l, f) === '로비')
+    .sort((a, b) => Math.hypot(a.x - l.left, a.y - l.top) - Math.hypot(b.x - l.left, b.y - l.top))[0]
+  const desk = (x: number, y: number, angle: number) => item('counter', 'concierge', x, y, angle)
+  const places: [Fixture[], Fixture][] = []
+  // The guide stands where the old piece stood, its front or else its back to the room.
+  if (old)
+    for (const angle of [old.angle, (old.angle + 180) % 360]) {
+      const p = rotate(0, 0.6, angle)
+      places.push([plan.furniture.filter((f) => f !== old), desk(old.x + p.x, old.y + p.y, angle)])
+    }
+  places.push([plan.furniture, desk(l.left - 0.85, (l.top + l.bottom) / 2 - 0.15, 45)])
+  for (const [furniture, desk] of places) {
+    const obstacles = walkObstacles({ ...plan, furniture })
+    const free = [staffSpot(desk), desk, ...[-1, 0, 1].map((s) => before(desk, 0.7, (s * desk.width) / 2))]
+    if (fits(desk) && free.every((p) => walkArea(l, p) === '로비' && walkClear(p, obstacles)))
+      return { plan: { ...plan, furniture: [...furniture, desk] }, desk }
+  }
+}
+// The guide's place of work: where she stands, what a visitor cannot walk through, her desk, and the
+// floor plan as it is with the desk in. A lobby with no room for a desk gets the guide alone.
+export function reception(data: TourData): { guide: Point; solid: Fixture; desk?: Fixture; data: TourData } {
+  const placed = placeDesk(data)
+  if (!placed) {
     const solid = guideSpot(data)
-    return { guide: { x: solid.x, y: solid.y }, solid }
+    return { guide: { x: solid.x, y: solid.y }, solid, data }
   }
+  const { desk, plan } = placed
   // One block from the front of the desk to behind her heels.
-  const solid: Fixture = {
-    ...item('other', '', along(-0.26).x, along(-0.26).y, (-desk.facing * 180) / Math.PI),
-    width: counter.wide,
-    depth: 1.08,
-    height: 1.66,
-  }
-  return { guide, solid, desk }
+  const behind = staffGap + 0.2
+  const solid = { ...desk, ...before(desk, -behind / 2), depth: desk.depth + behind, height: 1.66 }
+  return { guide: staffSpot(desk), solid, desk, data: plan }
 }
 // Where a visitor first stands: a few steps from the guide, looking at it.
-// A guide at a desk is met from in front of the desk, far enough back to take it all in.
-export function greeting(data: TourData, guide: Point, desk?: Desk): Camera {
-  const from = desk
-    ? { x: desk.x + Math.sin(desk.facing + 0.3) * 2.45, y: desk.y + Math.cos(desk.facing + 0.3) * 2.45 }
-    : { x: guide.x - 1.05, y: guide.y + 2.35 }
+// A guide at a desk is met from in front of the desk, far enough back to take it all in,
+// or as far as the walls and the furniture there allow.
+export function greeting(data: TourData, guide: Point, desk?: Fixture): Camera {
+  let from = { x: guide.x - 1.05, y: guide.y + 2.35 }
+  if (desk) {
+    const obstacles = walkObstacles(data)
+    const views = [2.45, 2.1, 1.8, 1.5, 1.2, 0.9].flatMap((far) =>
+      [0.3, -0.3, 0].map((turn) => before(desk, Math.cos(turn) * far, Math.sin(turn) * far)),
+    )
+    from =
+      views.find(
+        (p) => walkArea(data.layout, p) === walkArea(data.layout, desk) && walkClear(p, obstacles),
+      ) ?? views[0]
+  }
   const heading = (Math.atan2(guide.x - from.x, from.y - guide.y) * 180) / Math.PI
   return { ...entry(data.layout, '로비'), ...from, heading: (heading + 360) % 360, pitch: desk ? -11 : -7 }
 }

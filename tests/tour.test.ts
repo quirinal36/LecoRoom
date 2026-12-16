@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { capacity } from '../src/lib/booking'
-import { furnitureSchema, station, transform, specs } from '../src/mapper/furniture'
+import { furnitureSchema, item, station, transform, specs } from '../src/mapper/furniture'
 import { walkArea, walkObstacles, walkStart, walkStep } from '../src/mapper/navigation'
 import { initial, publicTour, tourSchema, parseProject, serialize } from '../src/mapper/project'
-import { areas, contents, entry, roomOf, seatView } from '../src/tour/space'
+import { areas, contents, entry, greeting, placeDesk, reception, roomOf, seatView } from '../src/tour/space'
+import { stamp } from '../src/mapper/lightmap'
 
 const tour = publicTour(initial)
 test('room 3 maps to A, room 2 to B, with one workstation for each place', () => {
@@ -81,6 +82,34 @@ test('public export removes private photos and hidden objects, accepts only boun
     assert.equal(furnitureSchema.safeParse([{ ...f, ...bad }]).success, false)
   }
   assert.equal(furnitureSchema.safeParse([f, f]).success, false)
+})
+test('a desk placed in the editor stays put, and the guide stands behind it whichever way it turns', () => {
+  const auto = placeDesk(tour)!
+  assert.ok(!auto.plan.furniture.some((f) => f.id === 'lobby-bench'))
+  assert.equal(auto.desk.angle, 0)
+  // Placing the automatic desk for good changes nothing on the first screen.
+  assert.deepEqual(reception(auto.plan), reception(tour))
+  for (const [angle, dx, dy] of [
+    [0, 0, -0.6],
+    [90, 0.6, 0],
+    [180, 0, 0.6],
+    [270, -0.6, 0],
+  ]) {
+    const desk = item('counter', 'mine', 1.5, 2.6, angle)
+    const data = tourSchema.parse({ ...tour, furniture: [...tour.furniture, desk] })
+    const post = reception(data)
+    assert.deepEqual(post.desk, desk)
+    assert.deepEqual(post.data, data)
+    assert.ok(Math.abs(post.guide.x - desk.x - dx) < 1e-9 && Math.abs(post.guide.y - desk.y - dy) < 1e-9)
+    const view = greeting(data, post.guide, post.desk)
+    assert.equal(walkArea(data.layout, view), '로비')
+    assert.ok(walkStart(view, walkObstacles(data)).x === view.x)
+    // The bench is the visitor's own affair now, and the desk does not void the baked light.
+    assert.equal(
+      stamp(data.layout, data.doors, data.furniture),
+      stamp(tour.layout, tour.doors, tour.furniture),
+    )
+  }
 })
 test('furnished routes reach all doors and doorless openings and block furniture', () => {
   const world = walkObstacles(tour)
