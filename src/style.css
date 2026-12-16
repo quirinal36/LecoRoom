@@ -1019,6 +1019,11 @@ body:has(dialog[open]) {
   background: #0d1a3ea8;
   backdrop-filter: blur(3px);
 }
+/* Keep the fixed desktop payment window and its close button in view on small screens.
+   The provider's full-screen mobile frame already fits the viewport. */
+body:has(.paymentWait) iframe[src^="https://payment-widget.tosspayments.com/"][style*="width: 500px"][style*="height: 650px"] {
+  scale: min(1, 100vw / 500px, 100dvh / 650px);
+}
 @media (prefers-reduced-motion: no-preference) {
   .paymentWait svg {
     animation: paymentSpin 1s linear infinite;
