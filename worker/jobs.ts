@@ -1,13 +1,21 @@
 import { XMLBuilder, XMLParser } from 'fast-xml-parser'
-import { kstDay, plan, totals, won, type Invoice, type Line } from '../src/lib/booking'
+import { kstDay, plan, shift, starts, totals, won, type Invoice, type Line } from '../src/lib/booking'
 import { hex, uid, type Env } from './env'
 import { expire, type Row } from './store'
 import { reconcile } from './payments'
 
-type Result = { state: 'accepted' | 'review' | 'issued' | 'test' | 'failed'; ref?: string }
-async function notify(env: Env, row: Row): Promise<Result> {
+type Result = { state: 'accepted' | 'review' | 'issued' | 'test' | 'failed' | 'skipped'; ref?: string }
+// Days before the first day of use on which a reminder is sent, keyed by job kind.
+const reminders: Record<string, number> = { remind7: 7, remind1: 1 }
+const firstLine = (lines: Line[]) => [...lines].sort((a, b) => starts(a) - starts(b))[0]
+
+// days is 0 for the confirmation and the number of days left for a reminder.
+async function notify(env: Env, row: Row, days: number, now: number): Promise<Result> {
   const lines: Line[] = JSON.parse(row.lines)
-  const { day, room, period } = lines[0]
+  const { day, room, period } = firstLine(lines)
+  // A reminder that could not go out on its day would state the wrong number of days.
+  if (days && shift(kstDay(now), days) !== day) return { state: 'skipped' }
+  if (!env.TOSS_SECRET_KEY?.startsWith('live_sk_')) return { state: 'test' }
   const schedule =
     day +
     ' ' +
@@ -38,27 +46,29 @@ async function notify(env: Env, row: Row): Promise<Result> {
     salt +
     ', signature=' +
     signature
+  const templateId = days ? env.SOLAPI_REMINDER_TEMPLATE_ID : env.SOLAPI_TEMPLATE_ID
   const message = {
     to: row.mobile,
     from: env.SOLAPI_SENDER,
     text:
-      '[렛츠코딩라운지] 예약 확정 ' +
-      row.id +
-      '\n' +
-      schedule +
-      '\n' +
-      won(row.amount) +
+      (days
+        ? '[렛츠코딩라운지] 이용일까지 ' + days + '일 남았습니다. ' + row.id + '\n' + schedule
+        : '[렛츠코딩라운지] 예약 확정 ' + row.id + '\n' + schedule + '\n' + won(row.amount)) +
       '\n' +
       env.SITE_URL +
       '/my',
     ...(env.SOLAPI_PF_ID &&
-      env.SOLAPI_TEMPLATE_ID && {
+      templateId && {
         type: 'ATA',
         kakaoOptions: {
           pfId: env.SOLAPI_PF_ID,
-          templateId: env.SOLAPI_TEMPLATE_ID,
+          templateId,
           disableSms: false,
-          variables: { '#{예약번호}': row.id, '#{이용일정}': schedule, '#{결제금액}': won(row.amount) },
+          variables: {
+            '#{예약번호}': row.id,
+            '#{이용일정}': schedule,
+            ...(days ? { '#{남은일수}': String(days) } : { '#{결제금액}': won(row.amount) }),
+          },
         },
       }),
   }
@@ -72,6 +82,23 @@ async function notify(env: Env, row: Row): Promise<Result> {
   const result = await response.json<{ groupInfo?: { groupId: string }; failedMessageList?: unknown[] }>()
   const ref = result.groupInfo?.groupId
   return { state: result.failedMessageList?.length ? 'failed' : ref ? 'accepted' : 'review', ref }
+}
+
+// Reminders go out once, in the daytime, 7 days and 1 day before the first day of use.
+// An order paid today has just received its confirmation and is left alone until tomorrow.
+function queueReminders(db: D1Database, now: number) {
+  const hour = new Date(now + 9 * 3600000).getUTCHours()
+  if (hour < 10 || hour >= 20) return []
+  const today = kstDay(now)
+  return Object.entries(reminders).map(([kind, days]) =>
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO jobs(id,order_id,kind,state,updated)
+      SELECT ?||'-'||id,id,?,'pending',? FROM orders WHERE status='confirmed' AND demo=0 AND paid_at<?
+      AND (SELECT min(value->>'day') FROM json_each(lines))=?`,
+      )
+      .bind(kind, kind, now, Date.parse(today + 'T00:00:00+09:00'), shift(today, days)),
+  )
 }
 
 export function invoiceBody(env: Env, row: Row, lines: Line[]) {
@@ -172,15 +199,15 @@ async function issue(env: Env, row: Row): Promise<Result> {
   return { state: code < 0 ? 'failed' : 'review', ref: String(code) }
 }
 
-export async function processJobs(env: Env) {
+export async function processJobs(env: Env, now = Date.now()) {
   const db = env.DB
-  const today = kstDay(Date.now())
+  const today = kstDay(now)
   // Only one worker may take a job. Unknown provider outcomes require manual review.
   const rows = await db
     .prepare(
       `SELECT j.id AS job_id,j.kind,o.* FROM jobs j JOIN orders o ON o.id=j.order_id
     WHERE j.state='pending' AND o.status='confirmed' AND o.demo=0
-    AND (j.kind='solapi' OR json_extract(o.lines,'$[0].day')<=?) ORDER BY j.updated LIMIT 5`,
+    AND (j.kind<>'barobill' OR json_extract(o.lines,'$[0].day')<=?) ORDER BY j.updated LIMIT 5`,
     )
     .bind(today)
     .all<Row & { job_id: string; kind: string }>()
@@ -196,11 +223,7 @@ export async function processJobs(env: Env) {
     let outcome: Result
     try {
       outcome =
-        row.kind === 'solapi'
-          ? env.TOSS_SECRET_KEY?.startsWith('live_sk_')
-            ? await notify(env, row)
-            : { state: 'test' }
-          : await issue(env, row)
+        row.kind === 'barobill' ? await issue(env, row) : await notify(env, row, reminders[row.kind] ?? 0, now)
     } catch {
       outcome = { state: 'review' }
     }
@@ -211,9 +234,9 @@ export async function processJobs(env: Env) {
   }
 }
 
-export async function scheduled(env: Env) {
-  const now = Date.now()
+export async function scheduled(env: Env, now = Date.now()) {
   await env.DB.batch([
+    ...queueReminders(env.DB, now),
     expire(env.DB, now),
     env.DB.prepare('DELETE FROM limits WHERE expires<=?').bind(now),
     env.DB.prepare('DELETE FROM quotes WHERE owner IS NULL AND created<?').bind(now - 86400000),
@@ -225,5 +248,5 @@ export async function scheduled(env: Env) {
     "SELECT * FROM orders WHERE status='confirming' AND demo=0 ORDER BY random() LIMIT 4",
   ).all<Row>()
   for (const row of rows.results) await reconcile(env, row)
-  await processJobs(env)
+  await processJobs(env, now)
 }

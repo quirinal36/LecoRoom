@@ -20,6 +20,7 @@ export interface Env {
   SOLAPI_SENDER?: string
   SOLAPI_PF_ID?: string
   SOLAPI_TEMPLATE_ID?: string
+  SOLAPI_REMINDER_TEMPLATE_ID?: string
   BAROBILL_CERT_KEY?: string
   BAROBILL_CORP_NUM?: string
   BAROBILL_USER_ID?: string

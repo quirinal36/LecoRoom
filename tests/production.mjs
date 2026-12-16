@@ -66,10 +66,10 @@ const post = (path, body, sender = origin) =>
   })
 try {
   const db = await mf.getD1Database('DB')
-  for (const file of ['0001_auth', '0002_booking', '0003_tour']) {
+  for (const file of ['0001_auth', '0002_booking', '0003_tour', '0004_reminders']) {
     const sql = readFileSync('migrations/' + file + '.sql', 'utf8').replace(/^--.*$/gm, '')
     const statements = sql
-      .split(/;(?=\s*(?:CREATE|$))/)
+      .split(/;(?=\s*(?:CREATE|INSERT|DROP|ALTER|$))/)
       .map((s) => s.trim())
       .filter(Boolean)
     await db.batch(statements.map((s) => db.prepare(s)))
@@ -139,7 +139,7 @@ try {
   console.log(
     'PASS visitor read, admin-only tour publication, rejection of private backups and endpoint limits',
   )
-  const date = new Date(signedIn.now + 86400000 * 6 + 9 * 3600000)
+  const date = new Date(signedIn.now + 86400000 * 7 + 9 * 3600000)
   const day = date.toISOString().slice(0, 10)
   const amount = [0, 6].includes(date.getUTCDay()) ? 594000 : 660000
   const hold = await post('/orders', {
@@ -156,6 +156,20 @@ try {
   for (let i = 0; i < 2; i++)
     assert.equal((await (await post('/payments/confirm', input)).json()).status, 'confirmed')
   assert.equal(confirms, 1)
+  // Reminders: none on the day of payment or at night, one per order from the next daytime run.
+  const worker = await mf.getWorker()
+  const today = new Date(signedIn.now + 9 * 3600000).toISOString().slice(0, 10)
+  const run = (hour) => worker.scheduled({ scheduledTime: new Date(today + 'T' + hour + ':00:00+09:00') })
+  const jobs = async () =>
+    (await db.prepare("SELECT kind,state FROM jobs WHERE kind LIKE 'remind%'").all()).results
+  await run(12)
+  assert.deepEqual(await jobs(), [])
+  await db.prepare('UPDATE orders SET paid_at=paid_at-86400000').run()
+  await run(21)
+  assert.deepEqual(await jobs(), [])
+  for (let i = 0; i < 2; i++) await run(12)
+  assert.deepEqual(await jobs(), [{ kind: 'remind7', state: 'test' }])
+  console.log('PASS reminder is queued once, in the daytime, 7 days before use')
   await post('/orders/' + order.id + '/abandon', {})
   assert.equal((await db.prepare('SELECT status FROM orders').first()).status, 'confirmed')
   assert.equal((await (await post('/orders/' + order.id + '/cancel', {})).json()).status, 'cancel_requested')

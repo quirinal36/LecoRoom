@@ -175,6 +175,13 @@ const jobLabels: Record<string, string> = {
   pending: '대기',
   processing: '처리 중',
   failed: '실패',
+  skipped: '건너뜀',
+}
+const jobKinds: Record<string, string> = {
+  solapi: '예약 알림',
+  remind7: '7일 전 알림',
+  remind1: '1일 전 알림',
+  barobill: '바로빌',
 }
 export function History({
   v,
@@ -295,7 +302,7 @@ export function History({
           </p>
           {o.jobs?.map((j) => (
             <small key={j.kind}>
-              {j.kind === 'solapi' ? '예약 알림' : '바로빌'} · {jobLabels[j.state]}　
+              {jobKinds[j.kind]} · {jobLabels[j.state]}　
             </small>
           ))}
           {o.receipt && (

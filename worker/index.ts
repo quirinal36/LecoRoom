@@ -184,7 +184,7 @@ app.notFound((c) => c.json({ error: '요청 경로를 확인해 주세요.' }, 4
 
 export default {
   fetch: app.fetch,
-  scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(scheduled(env))
+  scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(scheduled(env, event.scheduledTime))
   },
 }
