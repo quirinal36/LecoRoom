@@ -14,6 +14,8 @@ import {
   Layers,
   MapPin,
   Maximize,
+  Maximize2,
+  MessageCircle,
   Monitor,
   MousePointer2,
   Pause,
@@ -26,12 +28,13 @@ import {
 import { bookable, capacity, type Room } from '../lib/booking'
 import { type Camera, type TourData } from '../mapper/project'
 import { type Fixture, kinds, perks, types } from '../mapper/furniture'
-import { createScene } from '../mapper/scene'
+import { createScene, guideId } from '../mapper/scene'
 import lightmap from './lightmap.jpg'
 import baked from './lightmap.json'
 import { useTourWalk } from './useTourWalk'
 import { walkArea, lookAround, walkStep } from '../mapper/navigation'
-import { entry, seatView, areas, roomOf, titleOf, contents, type Area } from './space'
+import { entry, seatView, areas, roomOf, titleOf, contents, guideSpot, greeting, type Area } from './space'
+import { guideName } from '../lib/concierge'
 import './tour.css'
 
 const modes = [
@@ -46,28 +49,49 @@ const pad = [
   ['right', '오른쪽으로 회전', RotateCw],
 ] as const
 const title = (f: Fixture) => f.name.trim() || types[f.kind]
+// What the page around an embedded tour can ask of it.
+export type Remote = { go: (area: Area) => void; play: () => void }
+// A tour that is part of a page: no side panel, and a guide in the lobby who speaks for the page's chat.
+export type Embedded = {
+  say: string
+  talk: () => void
+  expand: () => void
+  remote: { current: Remote | null }
+}
 type Props = {
   data: TourData
+  embedded?: Embedded
   close?: () => void
   reserve?: (room?: Room) => void
   admin?: ReactNode
   estimated?: boolean
 }
 
-export default function Tour({ data, close, reserve, admin, estimated = true }: Props) {
+export default function Tour({ data, close, reserve, admin, estimated = true, embedded }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const scene = useRef<ReturnType<typeof createScene> | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<Mode>('walk')
   const [failed, setFailed] = useState(false)
-  const [origin, setOrigin] = useState(() => entry(data.layout, '로비'))
+  const world = useRef<HTMLDivElement>(null)
+  const bubble = useRef<HTMLButtonElement>(null)
+  const inLobby = useRef(true)
+  const inside = !!embedded
+  const guide = useMemo(() => (inside ? guideSpot(data) : undefined), [data, inside])
+  const start = (a: Area) => (guide && a === '로비' ? greeting(data, guide) : entry(data.layout, a))
+  const [origin, setOrigin] = useState(() => start('로비'))
   const [focus, setFocus] = useState<Area | null>(null)
   const [id, setId] = useState('')
   const [seated, sit] = useState<Camera | null>(null)
   const walking = mode === 'walk' && !failed
   const { pose, setPose, pressed, input, obstacles, reset, interrupt, toggle, playback, progress } =
-    useTourWalk(data, origin, walking && !seated)
+    useTourWalk(
+      data,
+      origin,
+      walking && !seated,
+      guide && { solid: guide, accepts: (e) => !!world.current?.contains(e.target as Node) },
+    )
   const camera = seated ?? pose
   const current = walkArea(data.layout, camera)
   const corridor =
@@ -101,7 +125,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
     setFocus(to)
     sit(null)
     if (!failed) {
-      setOrigin(entry(data.layout, to))
+      setOrigin(start(to))
       setMode('walk')
     }
   }
@@ -110,11 +134,12 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
     sit(null)
     setId('')
     setFocus(null)
-    if (next === 'walk' && !walking) setOrigin(entry(data.layout, area ?? '로비'))
+    if (next === 'walk' && !walking) setOrigin(start(area ?? '로비'))
     setMode(next)
   }
   useLayoutEffect(() => {
-    const el = dialog.current!
+    const el = dialog.current
+    if (!el) return
     el.showModal()
     return () => el.close()
   }, [])
@@ -132,6 +157,16 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
       const world = createScene(el, walking, walking, true, { url: lightmap, stamp: baked.stamp })
       scene.current = world
       world.setRoom(data.layout, data.doors, true, data.furniture)
+      if (guide) {
+        // The guide's words hang over its head while the visitor can see it.
+        world.watch(() => {
+          const el = bubble.current
+          const at = el && inLobby.current && world.locate(guide.x, 2.04, guide.y)
+          if (el) el.style.visibility = at ? '' : 'hidden'
+          if (el && at) el.style.transform = 'translate(' + at.left + 'px,' + at.top + 'px)'
+        })
+        world.setGuide({ x: guide.x, y: guide.y, name: guideName })
+      }
     } catch {
       fallback()
     }
@@ -141,10 +176,27 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
       scene.current = null
       drag.current = null
     }
-  }, [mode, data, walking, failed, interrupt])
+  }, [mode, data, walking, failed, interrupt, guide])
+  inLobby.current = !walking || (current === '로비' && !seated)
   useLayoutEffect(() => {
     if (walking) scene.current?.update([], camera)
   }, [mode, camera, walking, data])
+  useLayoutEffect(() => {
+    if (!embedded) return
+    embedded.remote.current = {
+      go: jump,
+      play() {
+        if (failed) return
+        if (!walking || seated) jump('로비')
+        setId('')
+        setFocus(null)
+        if (playback !== 'playing') toggle()
+      },
+    }
+    return () => {
+      embedded.remote.current = null
+    }
+  })
   useLayoutEffect(() => {
     scene.current?.highlight(seated ? undefined : selected)
   }, [selected, mode, seated !== null, data])
@@ -160,7 +212,9 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
       ? '드래그로 자리 둘러보기'
       : playback === 'playing'
         ? '방향키를 누르거나 화면을 끌어 직접 이동'
-        : '방향키로 이동 · 드래그로 시선 조정'
+        : inside
+          ? '화면을 누른 뒤 방향키로 이동 · 드래그로 시선 조정'
+          : '방향키로 이동 · 드래그로 시선 조정'
     : '드래그로 회전 · 휠로 확대 · 집기를 눌러 상세 보기'
   const rooms = ['방 3', '방 2'] as const
   const seats = useMemo(() => list.filter((f) => f.kind === 'chair'), [list])
@@ -171,228 +225,268 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
     setMode('walk')
   }
   const roomTitle = area ? titleOf(area) : '301호'
-  return (
-    <dialog
-      ref={dialog}
-      className="vt"
-      aria-label="301호 공간 투어"
-      onCancel={(e) => {
-        e.preventDefault()
-        if (seated) sit(null)
-        else if (selected) choose()
-        else close?.()
-      }}
-    >
-      <div className="vt-app">
-        <div className="vt-bar">
+  const body = (
+    <div className="vt-app">
+      <div className="vt-bar">
+        {embedded ? (
+          <h1 className="vt-brand">
+            <i>
+              <Box />
+            </i>
+            AI 실습실 대관 예약
+          </h1>
+        ) : (
           <div className="vt-brand">
             <i>
               <Box />
             </i>
             <b>301호 공간 투어</b>
           </div>
-          <div className="vt-tabs">
-            {modes.map(([m, label, Icon]) => (
-              <button
-                key={m}
-                aria-pressed={!failed && mode === m}
-                disabled={failed}
-                onClick={() => change(m)}
-              >
-                <Icon />
-                {label}
-              </button>
-            ))}
+        )}
+        <div className="vt-tabs">
+          {modes.map(([m, label, Icon]) => (
+            <button key={m} aria-pressed={!failed && mode === m} disabled={failed} onClick={() => change(m)}>
+              <Icon />
+              {label}
+            </button>
+          ))}
+        </div>
+        {embedded ? (
+          <button className="vt-expand" onClick={embedded.expand}>
+            <Maximize2 />
+            크게 보기
+          </button>
+        ) : close ? (
+          <button className="vt-x" aria-label="투어 닫기" onClick={close}>
+            <X />
+          </button>
+        ) : (
+          <span className="vt-standalone">렛츠코딩라운지</span>
+        )}
+      </div>
+      <div className="vt-world" ref={world}>
+        <div className="vt-areas" aria-label="공간 바로가기">
+          {areas.map((a) => (
+            <button key={a} aria-pressed={a === area && (!corridor || !!selected)} onClick={() => jump(a)}>
+              {titleOf(a)}
+            </button>
+          ))}
+        </div>
+        {failed ? (
+          <div className="vt-fallback" role="status">
+            <Monitor />
+            <b>이 환경에서는 3D를 표시할 수 없어요.</b>
+            공간을 선택해 좌석 수와 장비 정보를 확인하세요.
           </div>
-          {close ? (
-            <button className="vt-x" aria-label="투어 닫기" onClick={close}>
+        ) : (
+          <canvas
+            key={mode}
+            aria-label={walking ? '301호 내부 시점' : '301호 3D 모형'}
+            ref={canvas}
+            tabIndex={embedded ? 0 : undefined}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return
+              if (walking) interrupt()
+              if (!e.isPrimary) {
+                drag.current = null
+                return
+              }
+              e.currentTarget.setPointerCapture(e.pointerId)
+              setTip(null)
+              drag.current = {
+                x: e.clientX,
+                y: e.clientY,
+                lastX: e.clientX,
+                lastY: e.clientY,
+                moved: false,
+              }
+            }}
+            onPointerMove={(e) => {
+              const d = drag.current
+              if (!d && e.pointerType === 'mouse') {
+                const hit = scene.current?.pick(e.clientX, e.clientY)
+                setTip((old) => (hit ? { id: hit, x: e.clientX, y: e.clientY } : old && null))
+              }
+              if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+              if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) d.moved = true
+              if (!walking || !d.moved) return
+              const ratio = 92 / e.currentTarget.clientWidth
+              const yaw = (d.lastX - e.clientX) * ratio,
+                pitch = (e.clientY - d.lastY) * ratio
+              if (seated) sit((p) => p && lookAround(p, yaw, pitch))
+              else setPose((p) => lookAround(p, yaw, pitch))
+              d.lastX = e.clientX
+              d.lastY = e.clientY
+            }}
+            onPointerUp={(e) => {
+              if (drag.current && !drag.current.moved) {
+                const hit = scene.current?.pick(e.clientX, e.clientY)
+                if (hit === guideId) embedded?.talk()
+                else choose(data.furniture.find((f) => f.id === hit))
+              }
+              drag.current = null
+            }}
+            onPointerCancel={() => {
+              drag.current = null
+            }}
+            onPointerLeave={() => setTip(null)}
+          />
+        )}
+        {embedded && !failed && (
+          <button ref={bubble} className="vt-bubble" style={{ visibility: 'hidden' }} onClick={embedded.talk}>
+            <span>{embedded.say}</span>
+            <MessageCircle />
+          </button>
+        )}
+        {tip?.id === guideId && (
+          <div
+            className="vt-hover"
+            role="tooltip"
+            style={{
+              left: Math.min(tip.x + 16, innerWidth - 276),
+              top: Math.min(tip.y + 18, innerHeight - 190),
+            }}
+          >
+            <b>{guideName} · 예약 안내</b>
+            <span>눌러서 대화하기</span>
+          </div>
+        )}
+        {embedded && selected && (
+          <div className="vt-card">
+            <b>{title(selected)}</b>
+            <span>{[types[selected.kind], roomTitle].join(' · ')}</span>
+            {(selected.spec || pc?.spec) && (
+              <div className="vt-spec">
+                <Cpu />
+                {selected.spec || pc?.spec}
+              </div>
+            )}
+            {chair && !failed && !seated && (
+              <button className="vt-seat" onClick={() => takeSeat(chair)}>
+                <Armchair />이 자리에서 보기
+              </button>
+            )}
+            <button className="vt-x" aria-label="집기 정보 닫기" onClick={() => choose()}>
               <X />
             </button>
-          ) : (
-            <span className="vt-standalone">렛츠코딩라운지</span>
-          )}
-        </div>
-        <div className="vt-world">
-          <div className="vt-areas" aria-label="공간 바로가기">
-            {areas.map((a) => (
-              <button key={a} aria-pressed={a === area && (!corridor || !!selected)} onClick={() => jump(a)}>
-                {titleOf(a)}
-              </button>
-            ))}
           </div>
-          {failed ? (
-            <div className="vt-fallback" role="status">
-              <Monitor />
-              <b>이 환경에서는 3D를 표시할 수 없어요.</b>
-              공간을 선택해 좌석 수와 장비 정보를 확인하세요.
+        )}
+        {tip && pointed && (
+          <div
+            className="vt-hover"
+            role="tooltip"
+            style={{
+              left: Math.min(tip.x + 16, innerWidth - 276),
+              top: Math.min(tip.y + 18, innerHeight - 190),
+            }}
+          >
+            <b>{title(pointed)}</b>
+            {pointed.spec && <span>{pointed.spec}</span>}
+            {perks[pointed.kind] && (
+              <ul>
+                {perks[pointed.kind]!.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        {walking && (
+          <>
+            <div className="vt-location" role="status">
+              <MapPin />
+              {corridor ? '복도' : titleOf(current)}
+              {seated ? ' · 앉은 시점' : playback === 'finished' ? ' · 투어 완료' : ''}
             </div>
-          ) : (
-            <canvas
-              key={mode}
-              aria-label={walking ? '301호 내부 시점' : '301호 3D 모형'}
-              ref={canvas}
-              onPointerDown={(e) => {
-                if (e.button !== 0) return
-                if (walking) interrupt()
-                if (!e.isPrimary) {
-                  drag.current = null
-                  return
-                }
-                e.currentTarget.setPointerCapture(e.pointerId)
-                setTip(null)
-                drag.current = {
-                  x: e.clientX,
-                  y: e.clientY,
-                  lastX: e.clientX,
-                  lastY: e.clientY,
-                  moved: false,
-                }
-              }}
-              onPointerMove={(e) => {
-                const d = drag.current
-                if (!d && e.pointerType === 'mouse') {
-                  const hit = scene.current?.pick(e.clientX, e.clientY)
-                  setTip((old) => (hit ? { id: hit, x: e.clientX, y: e.clientY } : old && null))
-                }
-                if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-                if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) d.moved = true
-                if (!walking || !d.moved) return
-                const ratio = 92 / e.currentTarget.clientWidth
-                const yaw = (d.lastX - e.clientX) * ratio,
-                  pitch = (e.clientY - d.lastY) * ratio
-                if (seated) sit((p) => p && lookAround(p, yaw, pitch))
-                else setPose((p) => lookAround(p, yaw, pitch))
-                d.lastX = e.clientX
-                d.lastY = e.clientY
-              }}
-              onPointerUp={(e) => {
-                if (drag.current && !drag.current.moved) {
-                  const hit = scene.current?.pick(e.clientX, e.clientY)
-                  choose(data.furniture.find((f) => f.id === hit))
-                }
-                drag.current = null
-              }}
-              onPointerCancel={() => {
-                drag.current = null
-              }}
-              onPointerLeave={() => setTip(null)}
-            />
-          )}
-          {tip && pointed && (
-            <div
-              className="vt-hover"
-              role="tooltip"
-              style={{
-                left: Math.min(tip.x + 16, innerWidth - 276),
-                top: Math.min(tip.y + 18, innerHeight - 190),
-              }}
-            >
-              <b>{title(pointed)}</b>
-              {pointed.spec && <span>{pointed.spec}</span>}
-              {perks[pointed.kind] && (
-                <ul>
-                  {perks[pointed.kind]!.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          {walking && (
-            <>
-              <div className="vt-location" role="status">
-                <MapPin />
-                {corridor ? '복도' : titleOf(current)}
-                {seated ? ' · 앉은 시점' : playback === 'finished' ? ' · 투어 완료' : ''}
+            {!seated && playback !== 'blocked' && (
+              <button
+                className="vt-guide"
+                onClick={() => {
+                  setId('')
+                  setFocus(null)
+                  toggle()
+                }}
+              >
+                {playback === 'playing' ? (
+                  <>
+                    <Pause />
+                    자동 투어 일시정지
+                  </>
+                ) : playback === 'paused' ? (
+                  <>
+                    <Play />
+                    자동 투어 계속하기
+                  </>
+                ) : playback === 'finished' ? (
+                  <>
+                    <RotateCcw />
+                    투어 다시 보기
+                  </>
+                ) : (
+                  <>
+                    <Play />
+                    자동 투어 시작
+                  </>
+                )}
+                {(playback === 'playing' || playback === 'paused') && (
+                  <span style={{ transform: 'scaleX(' + progress + ')' }} />
+                )}
+              </button>
+            )}
+            {seated ? (
+              <button className="vt-rise" onClick={() => sit(null)}>
+                <Footprints />
+                일어서기
+              </button>
+            ) : (
+              <div className="vt-pad">
+                {pad.map(([action, name, Icon]) => (
+                  <button
+                    key={action}
+                    aria-label={name}
+                    aria-pressed={pressed.has(action)}
+                    onPointerDown={(e) => {
+                      if (e.button === 0) {
+                        e.currentTarget.setPointerCapture(e.pointerId)
+                        input.current('touch' + e.pointerId, action)
+                      }
+                    }}
+                    onLostPointerCapture={(e) => input.current('touch' + e.pointerId)}
+                    onClick={(e) => {
+                      if (e.detail === 0) {
+                        interrupt()
+                        setPose((p) => walkStep(p, obstacles, new Set([action]), 0.12))
+                      }
+                    }}
+                  >
+                    <Icon />
+                  </button>
+                ))}
               </div>
-              {!seated && playback !== 'blocked' && (
-                <button
-                  className="vt-guide"
-                  onClick={() => {
-                    setId('')
-                    setFocus(null)
-                    toggle()
-                  }}
-                >
-                  {playback === 'playing' ? (
-                    <>
-                      <Pause />
-                      자동 투어 일시정지
-                    </>
-                  ) : playback === 'paused' ? (
-                    <>
-                      <Play />
-                      자동 투어 계속하기
-                    </>
-                  ) : playback === 'finished' ? (
-                    <>
-                      <RotateCcw />
-                      투어 다시 보기
-                    </>
-                  ) : (
-                    <>
-                      <Play />
-                      자동 투어 시작
-                    </>
-                  )}
-                  {(playback === 'playing' || playback === 'paused') && (
-                    <span style={{ transform: 'scaleX(' + progress + ')' }} />
-                  )}
-                </button>
-              )}
-              {seated ? (
-                <button className="vt-rise" onClick={() => sit(null)}>
-                  <Footprints />
-                  일어서기
-                </button>
-              ) : (
-                <div className="vt-pad">
-                  {pad.map(([action, name, Icon]) => (
-                    <button
-                      key={action}
-                      aria-label={name}
-                      aria-pressed={pressed.has(action)}
-                      onPointerDown={(e) => {
-                        if (e.button === 0) {
-                          e.currentTarget.setPointerCapture(e.pointerId)
-                          input.current('touch' + e.pointerId, action)
-                        }
-                      }}
-                      onLostPointerCapture={(e) => input.current('touch' + e.pointerId)}
-                      onClick={(e) => {
-                        if (e.detail === 0) {
-                          interrupt()
-                          setPose((p) => walkStep(p, obstacles, new Set([action]), 0.12))
-                        }
-                      }}
-                    >
-                      <Icon />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-          {!failed && (
-            <span className="vt-tip">
-              <MousePointer2 />
-              {icon}
-            </span>
-          )}
-          {!failed && !seated && (
-            <button
-              className="vt-reset"
-              aria-label="시점 초기화"
-              onClick={() => {
-                choose()
-                if (walking) reset.current()
-                else scene.current?.reset()
-              }}
-            >
-              <Maximize />
-            </button>
-          )}
-        </div>
+            )}
+          </>
+        )}
+        {!failed && (
+          <span className="vt-tip">
+            <MousePointer2 />
+            {icon}
+          </span>
+        )}
+        {!failed && !seated && (
+          <button
+            className="vt-reset"
+            aria-label="시점 초기화"
+            onClick={() => {
+              choose()
+              if (walking) reset.current()
+              else scene.current?.reset()
+            }}
+          >
+            <Maximize />
+          </button>
+        )}
+      </div>
+      {!embedded && (
         <div className="vt-side">
           <div className="vt-panel" ref={panel}>
             {selected ? (
@@ -591,7 +685,28 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
             </div>
           )}
         </div>
+      )}
+    </div>
+  )
+  if (embedded)
+    return (
+      <div className="vt vt-embed" role="region" aria-label="301호 공간 투어">
+        {body}
       </div>
+    )
+  return (
+    <dialog
+      ref={dialog}
+      className="vt"
+      aria-label="301호 공간 투어"
+      onCancel={(e) => {
+        e.preventDefault()
+        if (seated) sit(null)
+        else if (selected) choose()
+        else close?.()
+      }}
+    >
+      {body}
     </dialog>
   )
 }

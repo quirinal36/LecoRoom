@@ -8,6 +8,8 @@ export function useWalk(
   paused: boolean,
   escapeResets = true,
   onMove?: () => void,
+  // Lets a walk that shares its page take only the keys meant for it.
+  accepts?: (e: KeyboardEvent) => boolean,
 ) {
   const obstacles = useMemo(() => walkObstacles(project), [project])
   const origin = useMemo(() => walkStart(source, obstacles), [source, obstacles])
@@ -17,6 +19,8 @@ export function useWalk(
   const reset = useRef(() => {})
   const move = useRef(onMove)
   move.current = onMove
+  const mine = useRef(accepts)
+  mine.current = accepts
 
   useLayoutEffect(() => setPose(origin), [origin])
   useLayoutEffect(() => {
@@ -68,7 +72,8 @@ export function useWalk(
         e.metaKey ||
         e.altKey ||
         e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLSelectElement
+        e.target instanceof HTMLSelectElement ||
+        mine.current?.(e) === false
       )
         return
       if (escapeResets && e.key === 'Escape') {

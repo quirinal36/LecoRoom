@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { blank, greet, openDays, parseDays, parsePeriods, respond, type Context } from '../src/lib/concierge'
+
+// Wednesday 16 December 2026, 10:00 in Korea.
+const now = Date.parse('2026-12-16T10:00:00+09:00')
+const ctx = (over: Partial<Context> = {}): Context => ({ now, taken: [], items: [], memo: blank, ...over })
+const days = (text: string) => parseDays(text, now).days
+
+test('dates are read from the ways visitors write them', () => {
+  assert.deepEqual(days('12월 20일 이브닝'), ['2026-12-20'])
+  assert.deepEqual(days('12/24'), ['2026-12-24'])
+  assert.deepEqual(days('2027-01-05'), ['2027-01-05'])
+  assert.deepEqual(days('오늘이랑 모레'), ['2026-12-16', '2026-12-18'])
+  assert.deepEqual(days('20일'), ['2026-12-20'])
+  assert.deepEqual(days('5일에 갈게요'), ['2027-01-05'])
+  assert.deepEqual(days('1월 3일'), ['2027-01-03'])
+  assert.deepEqual(days('토요일'), ['2026-12-19'])
+  assert.deepEqual(days('월요일'), ['2026-12-21'])
+  assert.deepEqual(days('다음 주 수요일'), ['2026-12-23'])
+  assert.deepEqual(days('이번 주말'), ['2026-12-19', '2026-12-20'])
+  assert.deepEqual(days('3일 동안 쓰고 싶어요'), [])
+})
+test('two dates joined as a period cover every day between them', () => {
+  assert.deepEqual(days('12월 20일부터 22일까지'), ['2026-12-20', '2026-12-21', '2026-12-22'])
+  assert.deepEqual(days('20~22일'), ['2026-12-20', '2026-12-21', '2026-12-22'])
+  assert.deepEqual(days('12/30 ~ 1/2'), ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'])
+  assert.deepEqual(days('20일, 22일'), ['2026-12-20', '2026-12-22'])
+})
+test('impossible and distant dates are reported, not guessed', () => {
+  assert.deepEqual(parseDays('13월 40일', now), { days: [], invalid: true, outside: false })
+  assert.deepEqual(parseDays('2월 30일', now), { days: [], invalid: true, outside: false })
+  assert.deepEqual(parseDays('5월 1일', now), { days: [], invalid: false, outside: true })
+  assert.match(respond('5월 1일', ctx()).say[0], /2월 14일/)
+})
+test('periods are read by name and by time of day', () => {
+  assert.deepEqual(parsePeriods('저녁에요'), ['evening'])
+  assert.deepEqual(parsePeriods('데이랑 이브닝 둘 다'), ['day', 'evening'])
+  assert.deepEqual(parsePeriods('새벽'), ['night'])
+  assert.deepEqual(parsePeriods('날짜 추가'), [])
+})
+test('a date offers its open periods and the chosen one goes into the cart', () => {
+  const offer = respond('12월 20일', ctx())
+  assert.deepEqual(offer.effects, [])
+  assert.deepEqual(offer.memo.days, ['2026-12-20'])
+  assert.deepEqual(
+    offer.chips.map((c) => c.send),
+    ['데이', '이브닝', '다른 날짜 추가'],
+  )
+  assert.match(offer.chips[1].label, /297,000원/)
+  const added = respond('이브닝', ctx({ memo: offer.memo }))
+  assert.deepEqual(added.effects, [
+    { type: 'add', slots: [{ day: '2026-12-20', room: 'A', period: 'evening' }] },
+  ])
+  assert.match(added.say.join(' '), /선택 1건, 합계 297,000원/)
+  assert.deepEqual(added.memo, blank)
+})
+test('a date with a period is added at once, a question is only answered', () => {
+  const direct = respond('12월 21일부터 22일까지 데이로 예약할게요', ctx())
+  assert.equal(direct.effects[0].type === 'add' && direct.effects[0].slots.length, 2)
+  assert.match(direct.say.join(' '), /합계 1,320,000원/)
+  assert.deepEqual(respond('토요일 저녁 얼마예요?', ctx()).effects, [])
+  const later = respond('이브닝', ctx())
+  assert.deepEqual(later.memo.periods, ['evening'])
+  assert.equal(respond('내일', ctx({ memo: later.memo })).effects[0].type, 'add')
+})
+test('taken, closed and duplicate periods are refused with the reason', () => {
+  const taken = ['2026-12-20/A/evening']
+  const full = respond('12월 20일 이브닝', ctx({ taken }))
+  assert.deepEqual(full.effects, [])
+  assert.match(full.say.join(' '), /이브닝은 예약 불가라 담지 못했어요/)
+  assert.deepEqual(full.chips[0].send, '데이')
+  assert.match(respond('12월 20일 나잇', ctx()).say.join(' '), /나잇은 현재 운영하지 않아요/)
+  const items = [{ day: '2026-12-20', room: 'A' as const, period: 'day' as const }]
+  const again = respond('12월 20일 데이', ctx({ items }))
+  assert.deepEqual(again.effects, [])
+  assert.match(again.say.join(' '), /이미 담겨 있어요/)
+  // Today's day period has already begun.
+  assert.match(respond('오늘 데이', ctx()).say.join(' '), /마감이라 담지 못했어요/)
+  assert.ok(!openDays(now, taken.concat('2026-12-20/A/day')).includes('2026-12-20'))
+})
+test('checkout and quote open only with something in the cart', () => {
+  const items = [{ day: '2026-12-20', room: 'A' as const, period: 'day' as const }]
+  assert.deepEqual(respond('예약 진행', ctx()).effects, [])
+  assert.deepEqual(respond('예약 진행', ctx({ items })).effects, [{ type: 'open', screen: 'checkout' }])
+  assert.deepEqual(respond('견적서', ctx({ items })).effects, [{ type: 'open', screen: 'quote' }])
+  assert.deepEqual(respond('선택 비우기', ctx({ items })).effects, [{ type: 'clear' }])
+  assert.match(greet(ctx({ items })).say[1], /선택 1건, 합계 594,000원/)
+  assert.match(greet(ctx()).say[1], /예: “12월 16일 이브닝”/)
+})
+test('questions about the space are answered and the tour follows along', () => {
+  assert.match(respond('요금 알려줘', ctx()).say[0], /데이\(09:00 – 18:00\) 평일 660,000원, 주말 594,000원/)
+  assert.deepEqual(respond('A실 보여줘', ctx()).effects, [{ type: 'go', place: '방 3' }])
+  assert.deepEqual(respond('한 바퀴 둘러볼래요', ctx()).effects, [{ type: 'autotour' }])
+  assert.deepEqual(respond('예약 취소하고 싶어요', ctx()).effects, [{ type: 'open', screen: 'my' }])
+  assert.match(respond('주소가 어디예요', ctx()).say[0], /권삼득로/)
+  assert.match(respond('ㅁㄴㅇㄹ', ctx()).say[0], /이해하지 못했어요/)
+  for (const chip of greet(ctx()).chips)
+    assert.doesNotMatch(respond(chip.send, ctx()).say[0], /이해하지 못했어요/)
+})

@@ -219,18 +219,30 @@ try {
     await p.setViewportSize({ width: 1440, height: 900 })
     await p.goto(base)
     await el('.board').waitFor()
-    assert.equal(
-      requests.some(
-        (url) => url.includes('BookingTour') || url.includes('three-') || url.endsWith('/api/tour'),
-      ),
-      false,
-    )
+    // The first screen is the tour itself, waiting in the lobby with the guide and its chat.
+    await el('.vt-embed canvas').waitFor()
+    assert.equal(await el('.vt-guide').innerText(), '자동 투어 시작')
+    assert.equal(await el('.vt-location').textContent(), '로비')
+    const chat = p.getByLabel('레코에게 메시지 보내기')
+    await el('.vt-bubble').click()
+    assert.equal(await chat.evaluate((input) => input === document.activeElement), true)
+    // Letters typed to the guide are not walking keys.
+    await chat.fill('was A실 보여줘')
+    await chat.press('Enter')
+    await p.waitForFunction(() => document.querySelector('.vt-location')?.textContent === 'A실')
+    await el('.chatLog').getByText('A실로 안내할게요').waitFor()
+    await chat.fill('내일 이브닝')
+    await chat.press('Enter')
+    await el('.chatCart').waitFor()
+    assert.equal(JSON.parse(await p.evaluate(() => sessionStorage.getItem('cart'))).length, 1)
+    await p.getByRole('button', { name: '선택 비우기' }).click()
+    await p.waitForFunction(() => sessionStorage.getItem('cart') === '[]')
     await el('#room-A .slot:enabled').last().click()
     const cart = () => p.evaluate(() => sessionStorage.getItem('cart'))
     const original = await cart()
     const day = await el('.slots .date').innerText()
     assert.ok(original)
-    await click('3D 공간 투어')
+    await click('크게 보기')
     await el('.vt-guide').waitFor()
     await verifyNoPlan(p)
     const expected = ['로비', '복도', 'A실', '복도', 'B실', 'B실 · 투어 완료']
@@ -257,7 +269,7 @@ try {
     await click('로그인')
     await click('로컬 테스트 로그인')
     await p.getByRole('button', { name: '내 계정' }).waitFor()
-    await click('3D 공간 투어')
+    await click('크게 보기')
     await el('.vt-admin input').setInputFiles({
       name: '301-tour.json',
       mimeType: 'application/json',

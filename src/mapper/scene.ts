@@ -22,8 +22,11 @@ import { screens } from './screens'
 import { walkArea } from './navigation'
 import { film, finish, floorShade, floorUV, paneUV, wallUV } from './finishes'
 import { stamp, unwrap } from './lightmap'
+import { buildGuide } from '../tour/npc'
 
 const frame = 0x23272e
+// Not a legal fixture id, so it can never be mistaken for one.
+export const guideId = '@guide'
 type Surface = T.MeshStandardMaterial | T.MeshLambertMaterial | T.MeshBasicMaterial
 type Area = ReturnType<typeof walkArea>
 // Sampled from the room photos after balancing each one on its ceiling: the walls
@@ -431,6 +434,12 @@ export function createScene(
   }
   let cameras: Camera[] = []
   let active: T.Group | undefined
+  // The lobby guide and the page's hook for whatever it pins to the picture.
+  let guide: ReturnType<typeof buildGuide> | undefined
+  let after: (() => void) | undefined
+  let timer = 0,
+    next = 0,
+    visible = true
   let horizontalFov = 108
   function lens() {
     if (!(camera instanceof T.PerspectiveCamera)) return
@@ -440,7 +449,9 @@ export function createScene(
     camera.updateProjectionMatrix()
   }
   function draw() {
+    guide?.pose(performance.now() / 1000, camera.position.x, camera.position.z)
     renderer.render(scene, camera)
+    after?.()
     if (!controls) return
     for (const c of cameras) {
       const button = canvas.parentElement?.querySelector<HTMLElement>(`[data-id="${c.id}"]`)
@@ -469,6 +480,19 @@ export function createScene(
   }
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
+  // The guide's idle motion redraws the room, so it rests while the canvas is out of
+  // sight and slows down on a machine that needs long for a frame.
+  const sight = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting))
+  sight.observe(canvas)
+  function idle() {
+    if (closed || !guide) return
+    const began = performance.now()
+    if (visible && !document.hidden) draw()
+    timer = window.setTimeout(
+      () => (next = requestAnimationFrame(idle)),
+      Math.max(34, (performance.now() - began) * 4),
+    )
+  }
   controls?.addEventListener('change', draw)
   resize()
   const world = {
@@ -499,11 +523,42 @@ export function createScene(
         ),
         camera,
       )
+      const person = guide ? (ray.intersectObject(guide.group, true)[0]?.distance ?? Infinity) : Infinity
       for (const hit of ray.intersectObject(room, true)) {
+        if (hit.distance > person) break
         if (hit.object instanceof T.InstancedMesh && hit.instanceId !== undefined)
           return hit.object.userData.ids[hit.instanceId]
-        if (hit.object instanceof T.Mesh && !hit.object.material.transparent) break
+        if (hit.object instanceof T.Mesh && !hit.object.material.transparent) return
       }
+      if (person < Infinity) return guideId
+    },
+    // Stand the guide at a spot on the floor plan, or take it away.
+    setGuide(spot?: { x: number; y: number; name: string }) {
+      if (guide) {
+        scene.remove(guide.group)
+        dispose(guide.group)
+        guide.dispose()
+        guide = undefined
+      }
+      clearTimeout(timer)
+      cancelAnimationFrame(next)
+      if (spot) {
+        guide = buildGuide(spot.name)
+        guide.group.position.set(spot.x, 0, spot.y)
+        scene.add(guide.group)
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) idle()
+      }
+      draw()
+    },
+    // Where a point of the room falls on the canvas, in CSS pixels. Nothing when it is behind the lens.
+    locate(x: number, height: number, y: number) {
+      const p = new T.Vector3(x, height, y).project(camera)
+      if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return
+      return { left: ((p.x + 1) * canvas.clientWidth) / 2, top: ((1 - p.y) * canvas.clientHeight) / 2 }
+    },
+    // Called after every frame, for overlays that follow the picture.
+    watch(fn?: () => void) {
+      after = fn
     },
     highlight(f?: Fixture) {
       if (selection) {
@@ -551,6 +606,11 @@ export function createScene(
     },
     cleanup() {
       observer.disconnect()
+      sight.disconnect()
+      clearTimeout(timer)
+      cancelAnimationFrame(next)
+      guide?.dispose()
+      after = undefined
       controls?.dispose()
       sun.shadow.dispose()
       reflections.dispose()

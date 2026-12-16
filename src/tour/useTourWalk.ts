@@ -1,21 +1,34 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useWalk } from '../mapper/useWalk'
 import type { TourData, Camera } from '../mapper/project'
+import type { Fixture } from '../mapper/furniture'
 import { planRoute } from './route'
 
 type Playback = 'playing' | 'paused' | 'manual' | 'finished'
 
-export function useTourWalk(data: TourData, origin: Camera, active: boolean) {
-  const [playback, setPlayback] = useState<Playback>('playing')
+// A tour inside a page waits to be started, keeps its guide solid and takes only its own keys.
+type Embedded = { solid?: Fixture; accepts: (e: KeyboardEvent) => boolean }
+
+export function useTourWalk(data: TourData, origin: Camera, active: boolean, embedded?: Embedded) {
+  const [playback, setPlayback] = useState<Playback>(embedded ? 'manual' : 'playing')
   const [elapsed, setElapsed] = useState(0)
   const frame = useRef(0)
   const interrupt = useCallback(() => {
     cancelAnimationFrame(frame.current)
     setPlayback('manual')
   }, [])
-  const walker = useWalk(data, origin, !active, false, interrupt)
+  const solid = embedded?.solid
+  const world = useMemo(
+    () => (solid ? { ...data, furniture: [...data.furniture, solid] } : data),
+    [data, solid],
+  )
+  const walker = useWalk(world, origin, !active, false, interrupt, embedded?.accepts)
   const { obstacles, setPose } = walker
-  const route = useMemo(() => planRoute(data, obstacles), [data, obstacles])
+  // The route is planned for the published room, without the guide standing in it.
+  const route = useMemo(
+    () => (solid ? planRoute(data) : planRoute(data, obstacles)),
+    [data, obstacles, solid],
+  )
   const time = useRef(0)
   const playing = active && !!route && playback === 'playing'
   useLayoutEffect(() => {

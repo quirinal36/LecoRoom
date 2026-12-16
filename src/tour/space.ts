@@ -1,7 +1,8 @@
 import type { Camera, TourData } from '../mapper/project'
-import { depth, type Layout } from '../mapper/room'
+import { depth, type Layout, type Point } from '../mapper/room'
 import type { Fixture } from '../mapper/furniture'
-import { walkArea } from '../mapper/navigation'
+import { walkArea, walkClear, walkObstacles } from '../mapper/navigation'
+import { item } from '../mapper/furniture'
 import type { Room } from '../lib/booking'
 
 export type Area = ReturnType<typeof walkArea>
@@ -37,4 +38,25 @@ export function seatView(chair: Fixture): Camera {
     hfov: 86,
     confirmed: false,
   }
+}
+// The guide stands in the lobby beside the glass room, clear of the walls and the furniture.
+export function guideSpot(data: TourData): Fixture {
+  const obstacles = walkObstacles(data)
+  const want = { x: data.layout.left - 0.62, y: data.layout.top + 1 }
+  let spot = want
+  search: for (let ring = 0; ring <= 60; ring++)
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12
+      const p = { x: want.x + Math.cos(a) * ring * 0.08, y: want.y + Math.sin(a) * ring * 0.08 }
+      if (walkArea(data.layout, p) !== '로비' || !walkClear(p, obstacles, 0.24)) continue
+      spot = p
+      break search
+    }
+  return { ...item('other', '', spot.x, spot.y), width: 0.44, depth: 0.44, height: 1.66 }
+}
+// Where a visitor first stands: a few steps from the guide, looking at it.
+export function greeting(data: TourData, guide: Point): Camera {
+  const from = { x: guide.x - 1.05, y: guide.y + 2.35 }
+  const heading = (Math.atan2(guide.x - from.x, from.y - guide.y) * 180) / Math.PI
+  return { ...entry(data.layout, '로비'), ...from, heading: (heading + 360) % 360, pitch: -7 }
 }

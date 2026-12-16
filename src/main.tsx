@@ -1,14 +1,12 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   CalendarCheck2,
-  Box,
   CheckCircle2,
   ChevronRight,
   CircleUserRound,
   Info,
   LogOut,
-  MapPin,
   Menu,
   Monitor,
   Settings,
@@ -34,18 +32,25 @@ import Calendar, { hasTime } from './Calendar'
 import { Slots, Summary } from './Panels'
 import { CheckoutForm, CompanyForm, DetailRows, MailForm, QuoteSheet } from './Forms'
 import { Dialog, Guide, History, Login } from './Dialogs'
-import Workstation from './Workstation'
+import Concierge from './Concierge'
+import type { Effect } from './lib/concierge'
+import type { Remote } from './tour/Tour'
 import Courses from './Courses'
 import { Footer, Privacy, Terms } from './Policy'
 import './style.css'
 const BookingTour = lazy(() =>
   import('./tour/BookingTour').catch(() => ({
-    default: ({ close }: { close: () => void }) => (
-      <div className="tour-loading" role="alert">
-        투어를 불러오지 못했습니다. 선택한 일정은 유지됩니다.
-        <button onClick={close}>예약 화면으로 돌아가기</button>
-      </div>
-    ),
+    default: ({ close, embedded }: { close: () => void; embedded?: unknown }) =>
+      embedded ? (
+        <div className="stage-loading" role="alert">
+          3D 공간을 불러오지 못했습니다. 오른쪽 채팅이나 아래 달력으로 예약할 수 있습니다.
+        </div>
+      ) : (
+        <div className="tour-loading" role="alert">
+          투어를 불러오지 못했습니다. 선택한 일정은 유지됩니다.
+          <button onClick={close}>예약 화면으로 돌아가기</button>
+        </div>
+      ),
   })),
 )
 
@@ -88,6 +93,10 @@ function App() {
     [result, setResult] = useState<Order>()
   const [alert, setAlert] = useState(''),
     [menu, setMenu] = useState(false)
+  // The lobby guide's latest line, the chat's input and the embedded tour's controls.
+  const [said, setSaid] = useState('안녕하세요! 예약을 도와드릴게요.')
+  const chat = useRef<HTMLInputElement>(null)
+  const remote = useRef<Remote | null>(null)
   const close = () => show('')
   // The date pressed right after another one closes a period. Any other press starts over with one day.
   function pickDay(d: string) {
@@ -248,6 +257,25 @@ function App() {
   }
   const book = () => requireLogin('checkout')
   const historyView = () => requireLogin('my')
+  const reveal = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
+  function act(effect: Effect) {
+    if (effect.type === 'add') {
+      change([...items, ...effect.slots])
+      // The board below follows the day the guide just booked.
+      setDay(effect.slots[0].day)
+      setUntil('')
+    } else if (effect.type === 'clear') change([])
+    else if (effect.type === 'go') remote.current?.go(effect.place)
+    else if (effect.type === 'autotour') remote.current?.play()
+    else if (effect.screen === 'calendar') reveal('reserve')
+    else if (effect.screen === 'courses') reveal('courses')
+    else if (effect.screen === 'checkout') book()
+    else if (effect.screen === 'my') historyView()
+    else show(effect.screen === 'quote' && quote ? 'sheet' : effect.screen)
+  }
+  function showTour() {
+    document.getElementById('tour')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
   return (
     <>
       <header>
@@ -286,25 +314,33 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        <section className="hero">
-          <div className="heroText">
-            <span className="location">
-              <MapPin size={15} />
-              전북 혁신도시
-            </span>
-            <h1>AI 실습실 대관 예약</h1>
-            <p>
-              영상 편집부터 3D 게임 제작까지, 1인 1PC로 실습하세요. AI 강사가 상주해 강의도 맡길 수 있습니다.
-            </p>
-            <button className="open-tour" onClick={() => setTour(true)}>
-              <Box size={16} />
-              3D 공간 투어
-            </button>
-            <button onClick={guide}>
-              공간 및 요금 보기 <ChevronRight size={16} />
-            </button>
+        <section className="hero" id="tour">
+          <div className="stage">
+            {tour ? (
+              <div className="stage-loading">3D 공간 투어를 크게 보고 있습니다.</div>
+            ) : (
+              <Suspense
+                fallback={
+                  <div className="stage-loading" role="status">
+                    301호를 불러오는 중…
+                  </div>
+                }
+              >
+                <BookingTour
+                  admin={false}
+                  close={() => {}}
+                  reserve={() => {}}
+                  embedded={{
+                    say: said,
+                    talk: () => chat.current?.focus({ preventScroll: true }),
+                    expand: () => setTour(true),
+                    remote,
+                  }}
+                />
+              </Suspense>
+            )}
           </div>
-          <Workstation />
+          <Concierge v={v} items={items} act={act} book={book} onSay={setSaid} input={chat} />
         </section>
         {alert && (
           <div className="banner row" role="alert">
@@ -340,7 +376,7 @@ function App() {
             <ChevronRight size={15} />
           </button>
         </section>
-        <Courses tour={() => setTour(true)} />
+        <Courses tour={showTour} />
       </main>
       <Footer demo={v.demo} open={show} />
       {tour && !modal && (

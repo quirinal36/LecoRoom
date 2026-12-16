@@ -1,0 +1,436 @@
+// The lobby guide's side of the booking chat. It reads a visitor's message, answers from the
+// same price and availability rules as the booking board, and says what the page should do.
+import {
+  across,
+  between,
+  bookable,
+  capacity,
+  closed,
+  dateLabel,
+  inRange,
+  kstDay,
+  periods,
+  plan,
+  price,
+  shift,
+  slotKey,
+  totals,
+  unavailable,
+  weekday,
+  weekend,
+  won,
+  type Period,
+  type Picked,
+  type Slot,
+} from './booking'
+import { company } from './company'
+
+export const guideName = '레코'
+export type Place = '로비' | '유리방' | '방 1' | '방 3' | '방 2'
+export type Screen = 'checkout' | 'quote' | 'guide' | 'my' | 'calendar' | 'courses'
+export type Effect =
+  | { type: 'add'; slots: Slot[] }
+  | { type: 'clear' }
+  | { type: 'open'; screen: Screen }
+  | { type: 'go'; place: Place }
+  | { type: 'autotour' }
+// What a chip sends is read like a typed message, so chips and typing share one path.
+export type Chip = { label: string; send: string }
+// Dates or periods the visitor has named while the other half is still missing.
+export type Memo = { days: string[]; periods: Period[] }
+// missed marks the answer given when the message was not understood.
+export type Turn = { say: string[]; chips: Chip[]; effects: Effect[]; memo: Memo; missed?: true }
+export type Context = { now: number; taken: string[]; items: Picked[]; memo: Memo }
+export const blank: Memo = { days: [], periods: [] }
+
+const room = bookable[0]
+const names = ['일', '월', '화', '수', '목', '금', '토']
+const pattern =
+  /(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\s*월\s*(\d{1,2})\s*일?|(\d{1,2})\s*[/.]\s*(\d{1,2})(?![\d:])|(\d{1,2})\s*일(?!\s*(?:요|간|동안))|(오늘|내일|모레|글피)|(이번|다음|다다음)?\s*주?\s*(주말)|(이번|다음|다다음)?\s*주?\s*([월화수목금토일])요일/g
+
+// Dates named in a message, in the order they were written. Two dates joined by
+// "부터", "까지" or "~" stand for every day between them.
+export function parseDays(text: string, now: number) {
+  const today = kstDay(now)
+  const year = Number(today.slice(0, 4))
+  const iso = (y: number, m: number, d: number) =>
+    [y, String(m).padStart(2, '0'), String(d).padStart(2, '0')].join('-')
+  const monday = shift(today, -((weekday(today) + 6) % 7))
+  const weeks = { 이번: 0, 다음: 1, 다다음: 2 }
+  const found: string[] = []
+  let invalid = false
+  // A bare "22일" after "12월 20일" belongs to the same month.
+  let latest = today
+  const joined = text.replace(/(\d{1,2})\s*[~\-–]\s*(\d{1,2})\s*일/g, '$1일~$2일')
+  for (const m of joined.matchAll(pattern)) {
+    const days: string[] = []
+    if (m[1]) days.push(m[0])
+    else if (m[4] || m[6]) {
+      const month = Number(m[4] ?? m[6]),
+        date = Number(m[5] ?? m[7])
+      const day = iso(year, month, date)
+      days.push(day < today ? iso(year + 1, month, date) : day)
+    } else if (m[8]) {
+      const [y, month] = latest.split('-').map(Number)
+      const day = iso(y, month, Number(m[8]))
+      days.push(day < latest ? iso(month === 12 ? y + 1 : y, (month % 12) + 1, Number(m[8])) : day)
+    } else if (m[9]) days.push(shift(today, ['오늘', '내일', '모레', '글피'].indexOf(m[9])))
+    else if (m[11]) {
+      const saturday = shift(monday, 5 + 7 * weeks[(m[10] as keyof typeof weeks) ?? '이번'])
+      // On a Sunday "주말" without a week still means today.
+      days.push(...[saturday, shift(saturday, 1)].filter((d) => m[10] || d >= today))
+      if (!days.length) days.push(shift(saturday, 7), shift(saturday, 8))
+    } else if (m[13]) {
+      const offset = (names.indexOf(m[13]) + 6) % 7
+      const week = m[12] as keyof typeof weeks | undefined
+      const day = shift(monday, offset + 7 * weeks[week ?? '이번'])
+      days.push(!week && day < today ? shift(day, 7) : day)
+    }
+    for (const day of days) {
+      if (!real(day)) invalid = true
+      else {
+        found.push(day)
+        latest = day
+      }
+    }
+  }
+  const span =
+    found.length === 2 &&
+    found[0] < found[1] &&
+    /부터|까지|~|–|—|-/.test(joined.replace(/\d{4}-\d{2}-\d{2}/g, '@'))
+  const all = [...new Set(span ? between(found[0], found[1]).slice(0, 61) : found)].sort()
+  const days = all.filter((d) => inRange(d, now))
+  return { days, invalid, outside: all.length > days.length }
+}
+
+export function parsePeriods(text: string): Period[] {
+  const words: Record<Period, RegExp> = {
+    night: /나잇|나이트|새벽|심야/,
+    day: /데이|주간|낮|오전|오후|종일/,
+    evening: /이브닝|저녁|야간|밤/,
+  }
+  return periods.filter((p) => words[p].test(text))
+}
+
+// Korean particles depend on whether the word ends in a consonant.
+const closedEnd = (word: string) => (word.charCodeAt(word.length - 1) - 0xac00) % 28 > 0
+const topic = (word: string) => word + (closedEnd(word) ? '은' : '는')
+const is = (word: string) => word + (closedEnd(word) ? '이에요.' : '예요.')
+const real = (day: string) => {
+  const time = Date.parse(day + 'T00:00:00Z')
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === day
+}
+const slotName = (s: Slot) => dateLabel(s.day) + ' ' + s.room + '실 ' + plan[s.period].name
+const sum = (slots: Slot[]) => won(totals(slots.map(price)).total)
+const spanLabel = (days: string[]) =>
+  days.length > 1 ? dateLabel(days[0]) + ' – ' + dateLabel(days[days.length - 1]) : dateLabel(days[0])
+// The next days that still have a period to book.
+export function openDays(now: number, taken: string[], count = 4) {
+  const today = kstDay(now)
+  const free = (day: string) => periods.some((period) => !unavailable({ day, room, period }, now, taken))
+  return Array.from({ length: 61 }, (_, i) => shift(today, i))
+    .filter(free)
+    .slice(0, count)
+}
+// A message the guide understands, about a day that can really be booked.
+export function sample(now: number, taken: string[]) {
+  const [, month, date] = (openDays(now, taken, 1)[0] ?? kstDay(now)).split('-').map(Number)
+  return month + '월 ' + date + '일 이브닝'
+}
+const dayChips = (c: Context): Chip[] => [
+  ...openDays(c.now, c.taken).map((day) => ({ label: dateLabel(day), send: day })),
+  { label: '달력에서 고르기', send: '달력 보기' },
+]
+const cartChips: Chip[] = [
+  { label: '예약하기', send: '예약 진행' },
+  { label: '견적서 받기', send: '견적서' },
+  { label: '날짜 추가', send: '다른 날짜 추가' },
+  { label: '선택 비우기', send: '선택 비우기' },
+]
+const menu: Chip[] = [
+  { label: '예약하기', send: '예약하고 싶어요' },
+  { label: '요금 안내', send: '요금 알려줘' },
+  { label: 'A실 둘러보기', send: 'A실 보여줘' },
+  { label: '오시는 길', send: '위치 알려줘' },
+]
+// What to offer after an answer that asks for nothing in particular.
+export const idleChips = (items: Picked[]) => (items.length ? cartChips : menu)
+export const cartLine = (items: Picked[]) =>
+  '선택 ' + items.length + '건, 합계 ' + sum(items) + '(부가세 포함)이에요.'
+
+export function greet(c: Omit<Context, 'memo'>): Turn {
+  const say = ['안녕하세요! 렛츠코딩라운지 안내를 맡은 ' + guideName + '예요.']
+  if (c.items.length)
+    return {
+      say: [...say, '담아 두신 일정이 있네요. ' + cartLine(c.items) + ' 이어서 진행할까요?'],
+      chips: cartChips,
+      effects: [],
+      memo: blank,
+    }
+  return {
+    say: [
+      ...say,
+      '이용할 날짜를 말씀해 주시면 여기서 바로 예약을 도와드릴게요. 예: “' + sample(c.now, c.taken) + '”',
+    ],
+    chips: menu,
+    effects: [],
+    memo: blank,
+  }
+}
+
+// Days with a period still to choose: one chip for each period that can be booked.
+function offer(days: string[], c: Context, lead: string[] = []): Turn {
+  const chips: Chip[] = []
+  const shut: string[] = []
+  for (const period of periods) {
+    const { mine, free } = across(days, room, period, c.items, c.now, c.taken)
+    const { name, hours } = plan[period]
+    if (free.length)
+      chips.push({
+        label: name + ' ' + hours + ' · ' + (days.length > 1 ? free.length + '일 ' : '') + sum(free),
+        send: name,
+      })
+    else if (mine.length) shut.push(topic(name) + ' 이미 담겨 있어요.')
+    else if (!closed.includes(period) && days.length === 1)
+      shut.push(topic(name) + ' ' + is(unavailable({ day: days[0], room, period }, c.now, c.taken)))
+  }
+  if (!chips.length)
+    return {
+      say: [
+        ...lead,
+        spanLabel(days) + '에는 새로 예약할 수 있는 구간이 없어요. 다른 날짜는 어떠세요?',
+        ...shut,
+      ],
+      chips: dayChips(c),
+      effects: [],
+      memo: blank,
+    }
+  const discount = days.some(weekend) ? ' 토·일요일은 10% 할인된 금액이에요.' : ''
+  return {
+    say: [
+      ...lead,
+      spanLabel(days) + ' ' + room + '실에서 고를 수 있는 구간이에요. 부가세 포함 금액입니다.' + discount,
+      ...shut,
+    ],
+    chips: [...chips, { label: '다른 날짜', send: '다른 날짜 추가' }],
+    effects: [],
+    memo: { days, periods: [] },
+  }
+}
+
+function add(days: string[], wanted: Period[], c: Context, lead: string[] = []): Turn {
+  const keys = new Set(c.items.map(slotKey))
+  const fresh: Slot[] = [],
+    said = [...lead]
+  for (const period of wanted)
+    for (const day of days) {
+      const slot = { day, room, period }
+      const reason = unavailable(slot, c.now, c.taken)
+      if (keys.has(slotKey(slot))) said.push(topic(slotName(slot)) + ' 이미 담겨 있어요.')
+      else if (reason)
+        said.push(
+          closed.includes(period)
+            ? topic(plan[period].name) + ' 현재 운영하지 않아요.'
+            : topic(slotName(slot)) + ' ' + reason + (closedEnd(reason) ? '이라' : '라') + ' 담지 못했어요.',
+        )
+      else fresh.push(slot)
+    }
+  const notes = [...new Set(said)].slice(0, 4)
+  if (!fresh.length) {
+    const rest = offer(days, c, notes)
+    return rest.memo.days.length ? rest : { ...rest, chips: c.items.length ? cartChips : rest.chips }
+  }
+  const items = [...c.items, ...fresh]
+  const listed =
+    fresh.length > 3
+      ? spanLabel(fresh.map((s) => s.day).sort()) + ' 사이 ' + fresh.length + '건'
+      : fresh.map((s) => slotName(s) + '(' + plan[s.period].hours + ')').join(', ')
+  return {
+    say: [...notes, listed + ' 담았어요. ' + cartLine(items), '바로 예약을 진행할까요, 날짜를 더 고를까요?'],
+    chips: cartChips,
+    effects: [{ type: 'add', slots: fresh }],
+    memo: blank,
+  }
+}
+
+const places: [RegExp, Place, string][] = [
+  [/a\s*실|에이\s*실|실습실/i, '방 3', 'A실로 안내할게요. 최대 ' + capacity.A + '명, 1인 1PC 실습실이에요.'],
+  [/b\s*실|비\s*실/i, '방 2', 'B실로 안내할게요. B실은 지금 예약을 받지 않고 둘러보기만 할 수 있어요.'],
+  [/유리방|회의실|미팅룸/, '유리방', '유리방으로 안내할게요.'],
+  [/로비|안내\s*데스크|입구/, '로비', '로비로 돌아올게요. 저는 여기 있어요!'],
+]
+
+// Questions whose answers are the facts the AI guide is given, so both guides say the same.
+export const topics = ['요금 알려줘', '운영 시간', 'PC 사양', '정원', '주차', '환불', '문의']
+
+export function respond(input: string, c: Context): Turn {
+  const text = input.trim().toLowerCase()
+  const turn = (say: string[], chips: Chip[] = menu, effects: Effect[] = [], memo = c.memo): Turn => ({
+    say,
+    chips,
+    effects,
+    memo,
+  })
+  const askDay = (lead: string) => turn([lead], dayChips(c), [], { days: [], periods: c.memo.periods })
+  if (!text) return turn(['말씀해 주시면 도와드릴게요.'])
+  if (/처음으로|초기화|다시 시작/.test(text)) return greet(c)
+  if (/달력|캘린더/.test(text))
+    return turn(['아래 예약 달력으로 안내할게요. 달력에서 고른 일정도 저와 함께 이어갈 수 있어요.'], menu, [
+      { type: 'open', screen: 'calendar' },
+    ])
+  if (/내\s*예약|예약\s*(내역|확인|조회|취소|변경)|환불/.test(text))
+    return turn(
+      [
+        '내 예약 화면을 열어 드릴게요. 로그인이 필요해요.',
+        '결제한 예약은 이용일 하루 전까지 취소를 신청하면 100% 환불되고, 이용일 당일에는 취소할 수 없어요.',
+      ],
+      menu,
+      [{ type: 'open', screen: 'my' }],
+    )
+  if (/비우|비워|전부\s*(삭제|지워|취소)|다\s*(지워|삭제)|전체\s*삭제/.test(text))
+    return c.items.length
+      ? turn(
+          ['선택한 일정을 모두 비웠어요. 새로 고르실 날짜를 알려주세요.'],
+          dayChips(c),
+          [{ type: 'clear' }],
+          blank,
+        )
+      : turn(['지금은 담긴 일정이 없어요.'])
+  if (/다른\s*날|날짜\s*(추가|변경|더)|더\s*(고를|담|추가)/.test(text))
+    return askDay('추가할 날짜를 알려주세요. “20일부터 22일까지”처럼 기간으로 말씀하셔도 돼요.')
+
+  const { days, invalid, outside } = parseDays(text, c.now)
+  const wanted = parsePeriods(text)
+  const asking = /얼마|요금|가격|비용|가능|비어|있나|되나|\?/.test(text)
+  const lead = /b\s*실|비\s*실/i.test(text) ? ['B실은 지금 예약을 받지 않아 A실로 안내할게요.'] : []
+  if (days.length) {
+    const periodsFor = wanted.length ? wanted : c.memo.periods
+    return periodsFor.length && !asking ? add(days, periodsFor, c, lead) : offer(days, c, lead)
+  }
+  if (invalid) return askDay('달력에 없는 날짜예요. 다시 한 번 알려주시겠어요?')
+  if (outside)
+    return askDay(
+      '예약은 오늘부터 ' +
+        dateLabel(shift(kstDay(c.now), 60)) +
+        '까지만 받을 수 있어요. 그 안에서 골라 주세요.',
+    )
+  if (wanted.length && !asking) {
+    if (c.memo.days.length) return add(c.memo.days, wanted, c, lead)
+    if (wanted.every((p) => closed.includes(p)))
+      return turn([topic(plan[wanted[0]].name) + ' 현재 운영하지 않아요. 데이나 이브닝은 어떠세요?'])
+    return turn(
+      [wanted.map((p) => plan[p].name).join(', ') + ' 구간이군요. 이용할 날짜를 알려주세요.'],
+      dayChips(c),
+      [],
+      { days: [], periods: wanted },
+    )
+  }
+  if (/견적/.test(text))
+    return c.items.length
+      ? turn(['견적서 작성 창을 열었어요. 로그인 없이 받아 보실 수 있어요.'], cartChips, [
+          { type: 'open', screen: 'quote' },
+        ])
+      : askDay('견적서는 일정을 고른 뒤에 만들 수 있어요. 이용할 날짜를 알려주세요.')
+  if (/결제|이대로|예약\s*(진행|확정|완료|할게|할래|해\s*줘|해\s*주세요)/.test(text))
+    return c.items.length
+      ? turn(['예약 정보 확인 창을 열었어요. 로그인 후 결제까지 이어서 진행해 주세요.'], cartChips, [
+          { type: 'open', screen: 'checkout' },
+        ])
+      : askDay('먼저 이용할 날짜를 알려주세요.')
+  if (/담은|담긴|선택한|장바구니|내역/.test(text))
+    return c.items.length
+      ? turn(
+          [
+            c.items
+              .slice(0, 6)
+              .map((s) => slotName(s) + ' ' + won(price(s).total))
+              .join('\n') + (c.items.length > 6 ? '\n외 ' + (c.items.length - 6) + '건' : ''),
+            cartLine(c.items),
+          ],
+          cartChips,
+        )
+      : askDay('아직 담긴 일정이 없어요. 이용할 날짜를 알려주세요.')
+  if (/요금|가격|얼마|비용|대관료|할인/.test(text)) {
+    const cost = (period: Period, day: string) => won(price({ day, room, period }).total)
+    // A Friday and a Saturday stand for the weekday and weekend prices.
+    const rows = periods
+      .filter((p) => !closed.includes(p))
+      .map(
+        (p) =>
+          plan[p].name +
+          '(' +
+          plan[p].hours +
+          ') 평일 ' +
+          cost(p, '2026-12-18') +
+          ', 주말 ' +
+          cost(p, '2026-12-19'),
+      )
+    return turn(
+      [
+        room + '실 대관료예요.\n' + rows.join('\n'),
+        '부가세 포함이고 토·일요일은 10% 할인돼요. 실습실을 통째로 빌리는 요금이라 인원에 따라 달라지지 않아요.',
+      ],
+      [
+        { label: '요금표 보기', send: '요금표 열어줘' },
+        { label: '예약하기', send: '예약하고 싶어요' },
+      ],
+      /요금표|표/.test(text) ? [{ type: 'open', screen: 'guide' }] : [],
+    )
+  }
+  if (/투어|구경|둘러|보여|안내해|가\s*줘|가\s*보|이동/.test(text) || /^[ab]\s*실$/.test(text)) {
+    const place = places.find(([words]) => words.test(text))
+    if (place) return turn([place[2]], menu, [{ type: 'go', place: place[1] }])
+    if (/투어|구경|둘러/.test(text))
+      return turn(['자동 투어를 시작할게요. 로비에서 A실, B실까지 차례로 걸어갑니다.'], menu, [
+        { type: 'autotour' },
+      ])
+  }
+  if (/위치|주소|어디|오시는|찾아가|가는\s*길|주차/.test(text))
+    return turn([
+      '주소는 ' + company.address + '예요. 전북 혁신도시에 있어요.',
+      /주차/.test(text)
+        ? '주차는 ' + company.phone + '으로 문의해 주시면 안내해 드릴게요.'
+        : '찾아오시는 길이 궁금하면 ' + company.phone + '으로 전화 주세요.',
+    ])
+  if (/사양|스펙|pc|컴퓨터|장비|모니터|프로그램|소프트웨어/.test(text))
+    return turn(
+      [
+        'A실은 1인 1PC이고 사양은 AMD 3400급 · RAM 16GB · SSD 512GB예요.',
+        '영상 편집, AI 음악 생성, Blender 3D, Unity와 Roblox 게임 제작 실습을 할 수 있어요. 장비는 대관료에 포함돼요.',
+      ],
+      [
+        { label: 'A실 둘러보기', send: 'A실 보여줘' },
+        { label: '예약하기', send: '예약하고 싶어요' },
+      ],
+    )
+  if (/인원|몇\s*명|정원|수용/.test(text))
+    return turn(['A실은 최대 ' + capacity.A + '명까지 이용할 수 있어요. 인원이 달라져도 대관료는 같아요.'])
+  if (/운영|몇\s*시|언제까지|시간/.test(text))
+    return turn([
+      periods
+        .map((p) => plan[p].name + ' ' + plan[p].hours + (closed.includes(p) ? ' (현재 미운영)' : ''))
+        .join('\n'),
+      '오늘부터 60일 뒤까지 예약할 수 있어요.',
+    ])
+  if (/강의|강사|수업|교육/.test(text))
+    return turn(['AI 강사가 상주해 강의도 함께 맡기실 수 있어요. 아래 강의 소개로 안내할게요.'], menu, [
+      { type: 'open', screen: 'courses' },
+    ])
+  if (/전화|문의|연락|상담|직원|사람/.test(text))
+    return turn(['전화 ' + company.phone + ', 이메일 ' + company.email + '로 문의해 주세요.'])
+  if (/예약|대관|빌리|이용/.test(text))
+    return askDay('좋아요! 언제 이용하실 건가요? 날짜를 누르거나 직접 말씀해 주세요.')
+  if (/안녕|반가|하이|hello|\bhi\b/.test(text))
+    return turn(['안녕하세요! 예약이나 공간에 대해 편하게 물어보세요.'])
+  if (/고마|감사|땡큐/.test(text))
+    return turn(['천만에요. 더 필요한 게 있으면 말씀해 주세요.'], c.items.length ? cartChips : menu)
+  return {
+    ...turn([
+      '제가 잘 이해하지 못했어요. “' +
+        sample(c.now, c.taken) +
+        '”처럼 날짜와 구간을 말씀하시거나 아래 버튼을 눌러 주세요.',
+      '직접 상담은 ' + company.phone + '으로 연락해 주세요.',
+    ]),
+    missed: true,
+  }
+}

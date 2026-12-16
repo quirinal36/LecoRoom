@@ -5,7 +5,11 @@ import assert from 'node:assert/strict'
 const baseURL = 'http://127.0.0.1:8787'
 const path = 'test-results/'
 await mkdir(path, { recursive: true })
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined })
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  // The first screen draws the 3D lobby.
+  args: ['--enable-unsafe-swiftshader'],
+})
 try {
   const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 980 } })
   const issues = []
