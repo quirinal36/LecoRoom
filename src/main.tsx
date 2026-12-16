@@ -35,6 +35,10 @@ import { Dialog, Guide, History, Login } from './Dialogs'
 import Concierge from './Concierge'
 import { guideName, type Effect } from './lib/concierge'
 import Loader from './Loader'
+import guideModel from './tour/guide.glb?url'
+import guideIdle from './tour/guide-idle.mp4?url'
+import guideWave from './tour/guide-wave.mp4?url'
+import guideTalk from './tour/guide-talk.mp4?url'
 import type { Remote } from './tour/Tour'
 import Courses from './Courses'
 import { Footer, Privacy, Terms } from './Policy'
@@ -54,6 +58,12 @@ const BookingTour = lazy(() =>
       ),
   })),
 )
+
+// The guide is films of a person by default; `?guide=3d` brings back the rigged model to compare.
+const guideLook =
+  new URLSearchParams(location.search).get('guide') === '3d'
+    ? guideModel
+    : { idle: guideIdle, wave: guideWave, talk: guideTalk }
 
 const titles = {
   guide: '공간 및 요금 안내',
@@ -350,6 +360,7 @@ function App() {
                   reserve={() => {}}
                   embedded={{
                     say: said,
+                    model: guideLook,
                     talk: () => chat.current?.focus({ preventScroll: true }),
                     expand: () => setTour(true),
                     remote,

@@ -35,6 +35,7 @@ import { useTourWalk } from './useTourWalk'
 import { walkArea, lookAround, walkStep } from '../mapper/navigation'
 import { entry, seatView, areas, roomOf, titleOf, contents, guideSpot, greeting, type Area } from './space'
 import { guideName } from '../lib/concierge'
+import { type Films } from './npc'
 import Loader from '../Loader'
 import './tour.css'
 
@@ -55,6 +56,8 @@ export type Remote = { go: (area: Area) => void; play: () => void }
 // A tour that is part of a page: no side panel, and a guide in the lobby who speaks for the page's chat.
 export type Embedded = {
   say: string
+  // The guide's rigged model. Without it a plain figure stands in.
+  model?: string | Films
   talk: () => void
   expand: () => void
   remote: { current: Remote | null }
@@ -169,9 +172,10 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
           const el = bubble.current
           const at = el && inLobby.current && world.locate(guide.x, 2.04, guide.y)
           if (el) el.style.visibility = at ? '' : 'hidden'
-          if (el && at) el.style.transform = 'translate(' + at.left + 'px,' + at.top + 'px)'
+          // Up close the head nears the top of the picture; the words stay inside it.
+          if (el && at) el.style.transform = 'translate(' + at.left + 'px,' + Math.max(at.top, 76) + 'px)'
         })
-        world.setGuide({ x: guide.x, y: guide.y, name: guideName })
+        world.setGuide({ x: guide.x, y: guide.y, name: guideName, model: embedded?.model })
       }
     } catch {
       fallback()
@@ -184,6 +188,13 @@ export default function Tour({ data, close, reserve, admin, estimated = true, em
     }
   }, [mode, data, walking, failed, interrupt, guide])
   inLobby.current = !walking || (current === '로비' && !seated)
+  const line = embedded?.say
+  const spoken = useRef(line)
+  useEffect(() => {
+    if (!line || spoken.current === line) return
+    spoken.current = line
+    scene.current?.speak(Math.min(6, 1.5 + line.length * 0.07))
+  }, [line])
   useLayoutEffect(() => {
     if (walking) scene.current?.update([], camera)
   }, [mode, camera, walking, data])

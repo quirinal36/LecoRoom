@@ -23,7 +23,7 @@ import { screens } from './screens'
 import { walkArea } from './navigation'
 import { film, finish, floorShade, floorUV, paneUV, wallUV } from './finishes'
 import { stamp, unwrap } from './lightmap'
-import { buildGuide } from '../tour/npc'
+import { buildGuide, type Films } from '../tour/npc'
 
 const frame = 0x23272e
 // Not a legal fixture id, so it can never be mistaken for one.
@@ -538,7 +538,7 @@ export function createScene(
       if (person < Infinity) return guideId
     },
     // Stand the guide at a spot on the floor plan, or take it away.
-    setGuide(spot?: { x: number; y: number; name: string }) {
+    setGuide(spot?: { x: number; y: number; name: string; model?: string | Films }) {
       if (guide) {
         scene.remove(guide.group)
         dispose(guide.group)
@@ -548,12 +548,16 @@ export function createScene(
       clearTimeout(timer)
       cancelAnimationFrame(next)
       if (spot) {
-        guide = buildGuide(spot.name)
+        guide = buildGuide(spot.name, spot.model, () => closed || draw())
         guide.group.position.set(spot.x, 0, spot.y)
         scene.add(guide.group)
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) idle()
       }
       draw()
+    },
+    // The guide gestures while its line is read.
+    speak(seconds: number) {
+      guide?.speak(seconds)
     },
     // Where a point of the room falls on the canvas, in CSS pixels. Nothing when it is behind the lens.
     locate(x: number, height: number, y: number) {
