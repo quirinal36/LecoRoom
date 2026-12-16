@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { buildOutside } from './outside'
 import {
   bottomWidth,
   ceiling,
@@ -387,7 +388,7 @@ export function createScene(
   studio.dispose()
   const center = new T.Vector3(6.6, 0.85, 4.65)
   const camera = pov
-    ? new T.PerspectiveCamera(64, 4000 / 2252, 0.025, 70)
+    ? new T.PerspectiveCamera(64, 4000 / 2252, 0.025, 1500)
     : new T.OrthographicCamera(-10, 10, 8, -8, 0.05, 120)
   const controls = pov ? null : new OrbitControls(camera, canvas)
   if (controls) {
@@ -416,6 +417,8 @@ export function createScene(
   scene.add(sun, sun.target, sky)
   if (pov) {
     scene.background = new T.Color(0xe2effc)
+    // The street the windows look out on.
+    scene.add(buildOutside())
     // Wide soft cones shine down, so walls darken toward the ceiling. Four lamps stand in
     // for the sixteen panels: the room looks the same, and every light is paid for per pixel.
     for (const x of [3.2, 9.9])
