@@ -37,7 +37,8 @@ export type Effect =
 // What a chip sends is read like a typed message, so chips and typing share one path.
 export type Chip = { label: string; send: string }
 // Remember an explicit reservation request while collecting a date and time, in either order.
-export type Memo = { days: string[]; periods: Period[]; checkout?: boolean }
+// tour marks that the guide has just asked whether to walk through the rooms.
+export type Memo = { days: string[]; periods: Period[]; checkout?: boolean; tour?: boolean }
 // missed marks the answer given when the message was not understood.
 export type Turn = { say: string[]; chips: Chip[]; effects: Effect[]; memo: Memo; missed?: true }
 export type Context = { now: number; taken: string[]; items: Picked[]; memo: Memo }
@@ -147,12 +148,30 @@ const cartChips: Chip[] = [
   { label: '날짜 추가', send: '다른 날짜 추가' },
   { label: '선택 비우기', send: '선택 비우기' },
 ]
+export const tourChip: Chip = { label: '네, 둘러볼래요', send: '자동 투어 시작' }
 const menu: Chip[] = [
+  { label: '공간 둘러보기', send: tourChip.send },
   { label: '예약하기', send: '예약하고 싶어요' },
   { label: '요금 안내', send: '요금 알려줘' },
-  { label: 'A실 둘러보기', send: 'A실 보여줘' },
   { label: '오시는 길', send: '위치 알려줘' },
 ]
+// The question the guide keeps coming back to, in the lobby and where a walk was left off.
+export const invites = [
+  '공간을 둘러보시겠어요?',
+  '제가 안내해 드릴게요. 공간을 둘러보시겠어요?',
+  'A실과 B실도 보여 드릴게요. 공간을 둘러보시겠어요?',
+]
+export const resumeInvite = '이어서 공간을 둘러보시겠어요?'
+export const inviteChips: Chip[] = [tourChip, ...menu.slice(1)]
+// Said where the walk ends, just above the booking board.
+export const closing = {
+  say: '301호를 모두 둘러보셨어요! 아래로 내려가면 바로 예약할 수 있어요.',
+  chips: [
+    { label: '예약하러 가기', send: '달력 보기' },
+    { label: 'AI 강의 보기', send: '강의 소개' },
+    { label: '다시 둘러보기', send: tourChip.send },
+  ],
+}
 // What to offer after an answer that asks for nothing in particular.
 export const idleChips = (items: Picked[]) => (items.length ? cartChips : menu)
 export const cartLine = (items: Picked[]) =>
@@ -171,10 +190,11 @@ export function greet(c: Omit<Context, 'memo'>): Turn {
     say: [
       ...say,
       '이용할 날짜를 말씀해 주시면 여기서 바로 예약을 도와드릴게요. 예: “' + sample(c.now, c.taken) + '”',
+      invites[0],
     ],
-    chips: menu,
+    chips: inviteChips,
     effects: [],
-    memo: blank,
+    memo: { ...blank, tour: true },
   }
 }
 
@@ -282,8 +302,34 @@ const places: [RegExp, Place, string][] = [
 // Questions whose answers are the facts the AI guide is given, so both guides say the same.
 export const topics = ['요금 알려줘', '운영 시간', 'PC 사양', '정원', '주차', '환불', '문의']
 
-export function respond(input: string, c: Context): Turn {
+// A message that is nothing but a yes or a no. Anything more is read for what it asks.
+const whole = (words: string) => new RegExp('^(?:(?:' + words + ')(?:[\\s,.!~^ㅎㅋ]+|$))+$')
+const agree = whole(
+  [
+    '(?:네|넵|넹|예|응|웅|엉|어){1,3}',
+    '그래요?|그래\\s*줘요?|그럼요?|그럴게요?|그럴래요?|그러죠|그러자|좋아요?|좋습니다|좋지요?|좋죠',
+    'ㅇㅇ|ㅇㅋ|ㄱㄱ|고고|오케이|콜|물론(?:이죠|이지|이에요|입니다)?|당연(?:하죠|하지요?|히)',
+    '부탁(?:해요?|드려요|드립니다|할게요)|시작(?:해요?|해\\s*줘요?|해\\s*주세요|하자|할게요?)?',
+    '가자|가요|갈래요?|볼래요?|볼게요?|보고\\s*싶어요?|할래요?|할게요?|해\\s*줘요?|해\\s*주세요',
+    '(?:안내해|보여)\\s*(?:줘요?|주세요)|yes|yeah|yep|yup|y|okay|ok|sure|please|of course',
+  ].join('|'),
+)
+const decline = whole(
+  [
+    '아니(?:요|야|에요|오)?|아뇨|괜찮(?:아요?|습니다)|됐(?:어요?|습니다)|싫(?:어요?|습니다)',
+    '(?:나중|다음)에(?:요|\\s*[할볼갈]게요?)?|안\\s*(?:볼래|할래|갈래|봐|해)요?|no|nope|thanks|not now',
+  ].join('|'),
+)
+export function answerOf(input: string): 'yes' | 'no' | undefined {
   const text = input.trim().toLowerCase()
+  return agree.test(text) ? 'yes' : decline.test(text) ? 'no' : undefined
+}
+
+export function respond(input: string, asked: Context): Turn {
+  const text = input.trim().toLowerCase()
+  // The question about the tour stands only until the next message.
+  const { tour: invited, ...memo } = asked.memo
+  const c: Context = { ...asked, memo }
   const turn = (say: string[], chips: Chip[] = menu, effects: Effect[] = [], memo = c.memo): Turn => ({
     say,
     chips,
@@ -293,6 +339,13 @@ export function respond(input: string, c: Context): Turn {
   const askDay = (lead: string, checkout = false) =>
     turn([lead], dayChips(c), [], { days: [], periods: c.memo.periods, checkout })
   if (!text) return turn(['말씀해 주시면 도와드릴게요.'])
+  const tour = () =>
+    turn(['좋아요, 제가 안내할게요! 화면을 스크롤하면 언제든 직접 둘러볼 수 있어요.'], menu, [
+      { type: 'autotour' },
+    ])
+  const answer = invited && answerOf(text)
+  if (answer === 'yes') return tour()
+  if (answer === 'no') return turn(['네, 편하게 보세요. 화면을 스크롤하면 언제든 둘러볼 수 있어요.'])
   if (/처음으로|초기화|다시 시작/.test(text)) return greet(c)
   if (/달력|캘린더/.test(text))
     return turn(['아래 예약 달력으로 안내할게요. 달력에서 고른 일정도 저와 함께 이어갈 수 있어요.'], menu, [
@@ -410,10 +463,8 @@ export function respond(input: string, c: Context): Turn {
   if (/투어|구경|둘러|보여|안내해|가\s*줘|가\s*보|이동/.test(text) || /^[ab]\s*실$/.test(text)) {
     const place = places.find(([words]) => words.test(text))
     if (place) return turn([place[2]], menu, [{ type: 'go', place: place[1] }])
-    if (/투어|구경|둘러/.test(text))
-      return turn(['자동 투어를 시작할게요. 로비에서 A실, B실까지 차례로 걸어갑니다.'], menu, [
-        { type: 'autotour' },
-      ])
+    if (/투어|구경|둘러/.test(text) && !/안\s*(?:할|볼|해|둘러|구경)|않|말고|싫|나중/.test(text))
+      return tour()
   }
   if (/위치|주소|어디|오시는|찾아가|가는\s*길|주차/.test(text))
     return turn([

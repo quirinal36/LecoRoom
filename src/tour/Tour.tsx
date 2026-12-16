@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   ArrowDown,
   ArrowLeft,
@@ -14,7 +14,6 @@ import {
   Layers,
   MapPin,
   Maximize,
-  Maximize2,
   MessageCircle,
   Monitor,
   MousePointer2,
@@ -32,6 +31,7 @@ import { createScene, guideId } from '../mapper/scene'
 import lightmap from './lightmap.jpg'
 import baked from './lightmap.json'
 import { useTourWalk } from './useTourWalk'
+import { useScrollTour, type Ride } from './useScrollTour'
 import { walkArea, lookAround, walkStep } from '../mapper/navigation'
 import { entry, seatView, areas, roomOf, titleOf, contents, reception, greeting, type Area } from './space'
 import { guideName } from '../lib/concierge'
@@ -52,14 +52,21 @@ const pad = [
 ] as const
 const title = (f: Fixture) => f.name.trim() || types[f.kind]
 // What the page around an embedded tour can ask of it.
-export type Remote = { go: (area: Area) => void; play: () => void }
-// A tour that is part of a page: no side panel, and a guide in the lobby who speaks for the page's chat.
+export type Remote = { go: (area: Area) => void; play: () => void; stop: () => void }
+// A tour that is part of a page: the picture alone, walked by scrolling the page, and a guide in the
+// lobby who speaks for the page's chat.
 export type Embedded = {
   say: string
   // The guide's rigged model. Without it a plain figure stands in.
   model?: string | Films
   talk: () => void
-  expand: () => void
+  // Says yes when the guide's line is a question.
+  accept?: { label: string; run: () => void }
+  // The tall element whose scrolling walks the route.
+  track: RefObject<HTMLElement | null>
+  onRide: (ride: Ride) => void
+  // Whether the guide's words are in the picture.
+  onBubble: (shown: boolean) => void
   remote: { current: Remote | null }
 }
 type Props = {
@@ -79,8 +86,11 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
   const [mode, setMode] = useState<Mode>('walk')
   const [failed, setFailed] = useState(false)
   const world = useRef<HTMLDivElement>(null)
-  const bubble = useRef<HTMLButtonElement>(null)
+  const bubble = useRef<HTMLDivElement>(null)
   const inLobby = useRef(true)
+  const bubbled = useRef(false)
+  const onBubble = useRef(embedded?.onBubble)
+  onBubble.current = embedded?.onBubble
   // An embedded tour keeps the page's loading screen up until the room is lit.
   const [lit, setLit] = useState(false),
     [curtain, setCurtain] = useState(true)
@@ -96,13 +106,33 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
   const [id, setId] = useState('')
   const [seated, sit] = useState<Camera | null>(null)
   const walking = mode === 'walk' && !failed
-  const { pose, setPose, pressed, input, obstacles, reset, interrupt, toggle, playback, progress } =
-    useTourWalk(
-      data,
-      origin,
-      walking && !seated,
-      post && { solid: post.solid, accepts: (e) => !!world.current?.contains(e.target as Node) },
-    )
+  const {
+    pose: walked,
+    setPose,
+    pressed,
+    input,
+    obstacles,
+    reset,
+    interrupt,
+    toggle,
+    playback,
+    progress,
+  } = useTourWalk(
+    data,
+    origin,
+    walking && !seated && !inside,
+    // Scrolling moves an embedded tour, so every key is left to the page.
+    post && { solid: post.solid, accepts: () => false },
+  )
+  const home = useMemo(
+    () => (post ? greeting(data, post.guide, post.desk) : entry(data.layout, '로비')),
+    [data, post],
+  )
+  const ride = useScrollTour(data, home, embedded?.track, () => {
+    sit(null)
+    setId('')
+  })
+  const pose = inside ? ride.pose : walked
   const camera = seated ?? pose
   const current = walkArea(data.layout, camera)
   const corridor =
@@ -132,7 +162,8 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
     return hit && hit === post?.desk?.id ? guideId : hit
   }
   function choose(f?: Fixture) {
-    interrupt()
+    if (inside) ride.controls.current.stop()
+    else interrupt()
     setId(f?.id ?? '')
     if (f) setFocus(walkArea(data.layout, f))
   }
@@ -140,7 +171,8 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
     choose()
     setFocus(to)
     sit(null)
-    if (!failed) {
+    if (inside) ride.controls.current.visit(to, start(to))
+    else if (!failed) {
       setOrigin(start(to))
       setMode('walk')
     }
@@ -181,8 +213,9 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
           const el = bubble.current
           const at = el && inLobby.current && world.locate(guide.x, 2.04, guide.y)
           if (el) el.style.visibility = at ? '' : 'hidden'
-          // Up close the head nears the top of the picture; the words stay inside it.
-          if (el && at) el.style.transform = 'translate(' + at.left + 'px,' + Math.max(at.top, 76) + 'px)'
+          if (bubbled.current !== !!at) onBubble.current?.((bubbled.current = !!at))
+          // Up close the head nears the top of the picture; the words stay below the page's header.
+          if (el && at) el.style.transform = 'translate(' + at.left + 'px,' + Math.max(at.top, 172) + 'px)'
         })
         world.setGuide({ ...guide, name: guideName, model: embedded?.model })
       }
@@ -192,6 +225,7 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
     return () => {
       el.removeEventListener('webglcontextlost', fallback)
       scene.current?.cleanup()
+      if (bubbled.current) onBubble.current?.((bubbled.current = false))
       scene.current = null
       drag.current = null
     }
@@ -211,18 +245,15 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
     if (!embedded) return
     embedded.remote.current = {
       go: jump,
-      play() {
-        if (failed) return
-        if (!walking || seated) jump('로비')
-        setId('')
-        setFocus(null)
-        if (playback !== 'playing') toggle()
-      },
+      play: () => ride.controls.current.play(),
+      stop: () => ride.controls.current.stop(),
     }
     return () => {
       embedded.remote.current = null
     }
   })
+  const onRide = embedded?.onRide
+  useEffect(() => onRide?.(ride.state), [ride.state, onRide])
   useLayoutEffect(() => {
     scene.current?.highlight(seated ? undefined : selected)
   }, [selected, mode, seated !== null, data])
@@ -238,9 +269,7 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
       ? '드래그로 자리 둘러보기'
       : playback === 'playing'
         ? '방향키를 누르거나 화면을 끌어 직접 이동'
-        : inside
-          ? '화면을 누른 뒤 방향키로 이동 · 드래그로 시선 조정'
-          : '방향키로 이동 · 드래그로 시선 조정'
+        : '방향키로 이동 · 드래그로 시선 조정'
     : '드래그로 회전 · 휠로 확대 · 집기를 눌러 상세 보기'
   const rooms = ['방 3', '방 2'] as const
   const seats = useMemo(() => list.filter((f) => f.kind === 'chair'), [list])
@@ -253,66 +282,63 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
   const roomTitle = area ? titleOf(area) : '301호'
   const body = (
     <div className="vt-app">
-      <div className="vt-bar">
-        {embedded ? (
-          <h1 className="vt-brand">
-            <i>
-              <Box />
-            </i>
-            AI 실습실 대관 예약
-          </h1>
-        ) : (
+      {!embedded && (
+        <div className="vt-bar">
           <div className="vt-brand">
             <i>
               <Box />
             </i>
             <b>301호 공간 투어</b>
           </div>
-        )}
-        <div className="vt-tabs">
-          {modes.map(([m, label, Icon]) => (
-            <button key={m} aria-pressed={!failed && mode === m} disabled={failed} onClick={() => change(m)}>
-              <Icon />
-              {label}
+          <div className="vt-tabs">
+            {modes.map(([m, label, Icon]) => (
+              <button
+                key={m}
+                aria-pressed={!failed && mode === m}
+                disabled={failed}
+                onClick={() => change(m)}
+              >
+                <Icon />
+                {label}
+              </button>
+            ))}
+          </div>
+          {close ? (
+            <button className="vt-x" aria-label="투어 닫기" onClick={close}>
+              <X />
             </button>
-          ))}
+          ) : (
+            <span className="vt-standalone">렛츠코딩라운지</span>
+          )}
         </div>
-        {embedded ? (
-          <button className="vt-expand" onClick={embedded.expand}>
-            <Maximize2 />
-            크게 보기
-          </button>
-        ) : close ? (
-          <button className="vt-x" aria-label="투어 닫기" onClick={close}>
-            <X />
-          </button>
-        ) : (
-          <span className="vt-standalone">렛츠코딩라운지</span>
-        )}
-      </div>
+      )}
       <div className="vt-world" ref={world}>
-        <div className="vt-areas" aria-label="공간 바로가기">
-          {areas.map((a) => (
-            <button key={a} aria-pressed={a === area && (!corridor || !!selected)} onClick={() => jump(a)}>
-              {titleOf(a)}
-            </button>
-          ))}
-        </div>
+        {!embedded && (
+          <div className="vt-areas" aria-label="공간 바로가기">
+            {areas.map((a) => (
+              <button key={a} aria-pressed={a === area && (!corridor || !!selected)} onClick={() => jump(a)}>
+                {titleOf(a)}
+              </button>
+            ))}
+          </div>
+        )}
         {failed ? (
           <div className="vt-fallback" role="status">
             <Monitor />
             <b>이 환경에서는 3D를 표시할 수 없어요.</b>
-            공간을 선택해 좌석 수와 장비 정보를 확인하세요.
+            {embedded
+              ? '레코와의 채팅이나 아래 달력으로 예약할 수 있습니다.'
+              : '공간을 선택해 좌석 수와 장비 정보를 확인하세요.'}
           </div>
         ) : (
           <canvas
             key={mode}
             aria-label={walking ? '301호 내부 시점' : '301호 3D 모형'}
             ref={canvas}
-            tabIndex={embedded ? 0 : undefined}
             onPointerDown={(e) => {
               if (e.button !== 0) return
-              if (walking) interrupt()
+              if (inside) ride.controls.current.stop()
+              else if (walking) interrupt()
               if (!e.isPrimary) {
                 drag.current = null
                 return
@@ -340,6 +366,7 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
               const yaw = (d.lastX - e.clientX) * ratio,
                 pitch = (e.clientY - d.lastY) * ratio
               if (seated) sit((p) => p && lookAround(p, yaw, pitch))
+              else if (inside) ride.turn(yaw, pitch)
               else setPose((p) => lookAround(p, yaw, pitch))
               d.lastX = e.clientX
               d.lastY = e.clientY
@@ -359,10 +386,18 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
           />
         )}
         {embedded && !failed && (
-          <button ref={bubble} className="vt-bubble" style={{ visibility: 'hidden' }} onClick={embedded.talk}>
-            <span>{embedded.say}</span>
-            <MessageCircle />
-          </button>
+          <div ref={bubble} className="vt-bubble" style={{ visibility: 'hidden' }}>
+            <button className="vt-say" onClick={embedded.talk}>
+              <span>{embedded.say}</span>
+              <MessageCircle />
+            </button>
+            {embedded.accept && (
+              <button className="vt-yes" onClick={embedded.accept.run}>
+                {embedded.accept.label}
+                <ArrowRight />
+              </button>
+            )}
+          </div>
         )}
         {tip?.id === guideId && (
           <div
@@ -424,7 +459,7 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
               {corridor ? '복도' : titleOf(current)}
               {seated ? ' · 앉은 시점' : playback === 'finished' ? ' · 투어 완료' : ''}
             </div>
-            {!seated && playback !== 'blocked' && (
+            {!embedded && !seated && playback !== 'blocked' && (
               <button
                 className="vt-guide"
                 onClick={() => {
@@ -464,7 +499,7 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
                 <Footprints />
                 일어서기
               </button>
-            ) : (
+            ) : embedded ? null : (
               <div className="vt-pad">
                 {pad.map(([action, name, Icon]) => (
                   <button
@@ -492,13 +527,13 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
             )}
           </>
         )}
-        {!failed && (
+        {!failed && !embedded && (
           <span className="vt-tip">
             <MousePointer2 />
             {icon}
           </span>
         )}
-        {!failed && !seated && (
+        {!failed && !embedded && !seated && (
           <button
             className="vt-reset"
             aria-label="시점 초기화"
@@ -716,7 +751,11 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
   )
   if (embedded)
     return (
-      <div className="vt vt-embed" role="region" aria-label="301호 공간 투어">
+      <div
+        className={'vt vt-embed' + (ride.ready ? '' : ' vt-still')}
+        role="region"
+        aria-label="301호 공간 투어"
+      >
         {body}
         {!failed && curtain && <Loader step={3} done={lit} gone={() => setCurtain(false)} />}
       </div>

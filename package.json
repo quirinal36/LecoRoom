@@ -21,6 +21,7 @@
     "test": "tsx --test tests/*.test.ts",
     "test:api": "node tests/integration.mjs",
     "test:browser": "node tests/browser.mjs",
+    "test:journey": "node tests/journey-browser.mjs",
     "test:live": "node tests/live.mjs",
     "check": "npm run test && npm run build && wrangler deploy --dry-run --outdir .wrangler/check && node tests/production.mjs",
     "build:ci": "npm test && npm run build",

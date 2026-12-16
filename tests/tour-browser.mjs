@@ -242,11 +242,12 @@ try {
     await p.goto(base)
     await el('.board').waitFor()
     // The first screen is the tour itself, waiting in the lobby with the guide and its chat.
-    await el('.vt-embed canvas').waitFor()
-    assert.equal(await el('.vt-guide').innerText(), '자동 투어 시작')
+    await el('.vt-embed .vt-world canvas').waitFor()
+    assert.equal(await el('.vt-guide, .vt-areas, .vt-pad, .vt-tip').count(), 0)
     assert.equal(await el('.vt-location').textContent(), '로비')
+    await p.waitForFunction(() => !document.querySelector('.loader'))
     const chat = p.getByLabel('레코에게 메시지 보내기')
-    await el('.vt-bubble').click()
+    await el('.vt-say').click()
     assert.equal(await chat.evaluate((input) => input === document.activeElement), true)
     // Letters typed to the guide are not walking keys.
     await chat.fill('was A실 보여줘')
@@ -264,7 +265,8 @@ try {
     const original = await cart()
     const day = await el('.slots .date').innerText()
     assert.ok(original)
-    await click('크게 보기')
+    // The tour with all its controls opens by its address; operators have a menu entry for it.
+    await p.goto(base + '/?full#tour')
     await el('.vt-guide').waitFor()
     await verifyNoPlan(p)
     const expected = ['로비', '복도', 'A실', '복도', 'B실', 'B실 · 투어 완료']
@@ -291,7 +293,7 @@ try {
     await click('로그인')
     await click('로컬 테스트 로그인')
     await p.getByRole('button', { name: '내 계정' }).waitFor()
-    await click('크게 보기')
+    await click('3D 투어 관리')
     await el('.vt-admin input').setInputFiles({
       name: '301-tour.json',
       mimeType: 'application/json',

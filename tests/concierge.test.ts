@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { blank, greet, openDays, parseDays, parsePeriods, respond, type Context } from '../src/lib/concierge'
+import {
+  answerOf,
+  blank,
+  greet,
+  openDays,
+  parseDays,
+  parsePeriods,
+  respond,
+  type Context,
+} from '../src/lib/concierge'
 
 // Wednesday 16 December 2026, 10:00 in Korea.
 const now = Date.parse('2026-12-16T10:00:00+09:00')
@@ -80,7 +89,7 @@ test('explicit booking opens checkout after adding the entire selection, never f
 test('예약하기 continues through date and time selection, and checks out an already selected slot once', () => {
   const slot = { day: '2026-12-17', room: 'A' as const, period: 'evening' as const }
   const checkout = { type: 'open', screen: 'checkout' }
-  const start = respond(greet(ctx()).chips[0].send, ctx())
+  const start = respond(greet(ctx()).chips.find((c) => c.label === '예약하기')!.send, ctx())
   const date = respond('내일', ctx({ memo: start.memo }))
   const time = respond(date.chips[1].send, ctx({ memo: date.memo }))
   assert.deepEqual(time.effects, [{ type: 'add', slots: [slot] }, checkout])
@@ -117,6 +126,40 @@ test('checkout and quote open only with something in the cart', () => {
   assert.deepEqual(respond('선택 비우기', ctx({ items })).effects, [{ type: 'clear' }])
   assert.match(greet(ctx({ items })).say[1], /선택 1건, 합계 594,000원/)
   assert.match(greet(ctx()).say[1], /예: “12월 16일 이브닝”/)
+})
+test('a yes to the offered tour starts it, and only right after the offer', () => {
+  const { memo, say } = greet(ctx())
+  assert.match(say.at(-1)!, /둘러보시겠어요\?/)
+  const yes = [
+    'yes',
+    'Yes!',
+    '그래',
+    '네',
+    '넵!',
+    '네 좋아요',
+    '응 그래',
+    '좋아',
+    'ㅇㅇ',
+    'OK',
+    '네, 부탁해요',
+    '보여 주세요',
+  ]
+  for (const message of [...yes, '네 둘러볼래요'])
+    assert.deepEqual(respond(message, ctx({ memo })).effects, [{ type: 'autotour' }], message)
+  for (const message of ['아니요', '괜찮아요', '나중에 할게요', 'no', '안 둘러볼래요', '투어 안 할래'])
+    assert.deepEqual(respond(message, ctx({ memo })).effects, [], message)
+  // A yes with a question or a date in it is answered for what it asks.
+  assert.match(respond('네 그런데 요금이 얼마예요?', ctx({ memo })).say[0], /대관료/)
+  assert.equal(respond('응 내일 이브닝', ctx({ memo })).effects[0].type, 'add')
+  // Once something else has been said, a bare yes is no longer about the tour.
+  const later = respond('요금 알려줘', ctx({ memo })).memo
+  assert.deepEqual(later, blank)
+  assert.deepEqual(respond('네', ctx({ memo: later })).effects, [])
+  // Long repetition must not stall the page.
+  const began = performance.now()
+  answerOf('네 '.repeat(59) + '?x')
+  answerOf('시작해줘'.repeat(30))
+  assert.ok(performance.now() - began < 50)
 })
 test('questions about the space are answered and the tour follows along', () => {
   assert.match(respond('요금 알려줘', ctx()).say[0], /데이\(09:00 – 18:00\) 평일 660,000원, 주말 594,000원/)

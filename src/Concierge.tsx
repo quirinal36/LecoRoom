@@ -1,18 +1,29 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { ArrowRight, SendHorizontal } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronUp, Pause, SendHorizontal } from 'lucide-react'
 import { price, totals, won, type Picked, type Snapshot } from './lib/booking'
 import { askGuide } from './api'
+import type { Ride } from './tour/useScrollTour'
 import {
-  blank,
+  answerOf,
+  closing,
   greet,
   guideName,
   idleChips,
+  inviteChips,
+  invites,
+  resumeInvite,
   respond,
   sample,
+  tourChip,
   type Chip,
   type Effect,
   type Turn,
 } from './lib/concierge'
+
+// How long a visitor lingers before the guide asks about the tour, and before she asks again.
+const patience = 12000
+const repeat = 20000
+export const isInvite = (text?: string) => !!text && (invites.includes(text) || text === resumeInvite)
 
 type Message = { from: 'guide' | 'me'; text: string }
 interface Props {
@@ -24,13 +35,36 @@ interface Props {
   // The guide's latest line, for the speech bubble in the room.
   onSay: (text: string) => void
   input: RefObject<HTMLInputElement | null>
+  ride: Ride
+  // The room is on screen with nothing over it.
+  present: boolean
+  // The guide's words already hang over her head.
+  bubbled: boolean
+  // Lets a button in the room answer for the visitor.
+  reply: RefObject<((text: string, shown: string) => void) | null>
+  stop: () => void
 }
 
-export default function Concierge({ v, items, act, book, onSay, input }: Props) {
+export default function Concierge({
+  v,
+  items,
+  act,
+  book,
+  onSay,
+  input,
+  ride,
+  present,
+  bubbled,
+  reply,
+  stop,
+}: Props) {
   const [opening] = useState(() => greet({ now: v.now, taken: v.taken, items }))
   const [log, setLog] = useState<Message[]>(() => opening.say.map((text) => ({ from: 'guide', text })))
   const [chips, setChips] = useState<Chip[]>(opening.chips)
-  const [memo, setMemo] = useState(blank)
+  const [memo, setMemo] = useState(opening.memo)
+  // Folded, the chat is a line and a field, and leaves the room in view.
+  const [open, setOpen] = useState(false)
+  const [asked, setAsked] = useState(0)
   const [draft, setDraft] = useState('')
   // Lines the guide is still "typing".
   const [pending, setPending] = useState(0)
@@ -39,7 +73,7 @@ export default function Concierge({ v, items, act, book, onSay, input }: Props) 
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight })
-  }, [log, pending, chips])
+  }, [log, pending, chips, open])
   // The cart and the chat as they are now, for an answer that arrives later.
   const latest = useRef({ v, items, memo, log, act })
   latest.current = { v, items, memo, log, act }
@@ -56,6 +90,8 @@ export default function Concierge({ v, items, act, book, onSay, input }: Props) 
     const direct = rule(text)
     if (
       v.demo ||
+      (memo.tour && answerOf(text)) ||
+      direct.effects.some((e) => e.type === 'autotour') ||
       direct.memo.checkout ||
       direct.effects.some((e) => e.type === 'open' && e.screen === 'checkout')
     )
@@ -78,7 +114,8 @@ export default function Concierge({ v, items, act, book, onSay, input }: Props) 
       say: say.length > 3 ? [say.join('\n')] : say,
       chips: idleChips(latest.current.items),
       effects: [],
-      memo: latest.current.memo,
+      // The AI may have asked about the tour in its own words.
+      memo: { ...latest.current.memo, tour: /(둘러|구경)[^?]*\?\s*$/.test(reply.say) },
     }
   }
   // Chips are already commands, so they are answered at once.
@@ -88,8 +125,11 @@ export default function Concierge({ v, items, act, book, onSay, input }: Props) 
     setDraft('')
     setChips([])
     setPending(1)
+    if (typed) setOpen(true)
     const turn = typed ? await think(text.trim()) : rule(text)
     if (!alive.current) return
+    // The chat steps aside for the walk.
+    if (turn.effects.some((e) => e.type === 'autotour')) setOpen(false)
     setMemo(turn.memo)
     setPending(turn.say.length)
     turn.effects.forEach(latest.current.act)
@@ -109,38 +149,99 @@ export default function Concierge({ v, items, act, book, onSay, input }: Props) 
       ),
     )
   }
+  reply.current = (text, shown) => void send(text, shown)
+  // Ask again whenever the visitor lingers, but never in the middle of a booking.
+  const idle =
+    present &&
+    !ride.playing &&
+    ride.at !== 'end' &&
+    !draft &&
+    !pending &&
+    !items.length &&
+    !memo.days.length &&
+    !memo.periods.length &&
+    !memo.checkout
+  useEffect(() => {
+    if (!idle) return
+    const timer = setTimeout(
+      () => {
+        setAsked(asked + 1)
+        if (document.hidden) return
+        const text = ride.at === 'start' ? invites[(asked + 1) % invites.length] : resumeInvite
+        // A question still standing is replaced, so the log does not fill up with it.
+        setLog((old) => [...(isInvite(old.at(-1)?.text) ? old.slice(0, -1) : old), { from: 'guide', text }])
+        setMemo((old) => ({ ...old, tour: true }))
+        setChips(inviteChips)
+        onSay(text)
+      },
+      open || isInvite(log.at(-1)?.text) ? repeat : patience,
+    )
+    return () => clearTimeout(timer)
+  }, [idle, open, ride.at, asked, log.length])
+  // Where the walk ends, point to what comes next on the page.
+  useEffect(() => {
+    if (ride.at !== 'end' || items.length) return
+    const text = closing.say
+    setLog((old) => (old.at(-1)?.text === text ? old : [...old, { from: 'guide', text }]))
+    setMemo((old) => ({ ...old, tour: false }))
+    setChips(closing.chips)
+    onSay(text)
+  }, [ride.at])
+  const last = log.findLast((m) => m.from === 'guide')
+  // The question over her head has its own yes.
+  const offered = bubbled && !open ? chips.filter((c) => c.label !== tourChip.label) : chips
   const sum = totals(items.map(price)).total
   return (
-    <aside className="chat" aria-label={guideName + '와 예약 상담'}>
-      <div className="chatHead">
-        <span className="face" aria-hidden="true" />
-        <div>
-          <b>{guideName}</b>
-          <small>로비 안내 · 예약 도우미</small>
+    <aside className={'chat' + (open ? ' open' : '')} aria-label={guideName + '와 예약 상담'}>
+      {(open || !bubbled || pending > 0) && (
+        <div className="chatHead">
+          <span className="face" aria-hidden="true" />
+          <div aria-live={open ? undefined : 'polite'}>
+            <b>{guideName}</b>
+            <small>{open ? '로비 안내 · 예약 도우미' : pending > 0 ? '…' : last?.text}</small>
+          </div>
+          <button
+            type="button"
+            aria-label={open ? '대화 접기' : '대화 펼치기'}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+          </button>
         </div>
-      </div>
-      <div className="chatLog" ref={list} role="log" aria-live="polite">
-        {log.map((m, i) => (
-          <p key={i} className={m.from}>
-            {m.text}
-          </p>
-        ))}
-        {pending > 0 && (
-          <p className="guide typing" aria-label="답변을 쓰는 중">
-            <i />
-            <i />
-            <i />
-          </p>
-        )}
-      </div>
-      {chips.length > 0 && (
-        <div className="chips">
-          {chips.map((c) => (
-            <button key={c.label} onClick={() => send(c.send, c.label)}>
-              {c.label}
-            </button>
+      )}
+      {open && (
+        <div className="chatLog" ref={list} role="log" aria-live="polite">
+          {log.map((m, i) => (
+            <p key={i} className={m.from}>
+              {m.text}
+            </p>
           ))}
+          {pending > 0 && (
+            <p className="guide typing" aria-label="답변을 쓰는 중">
+              <i />
+              <i />
+              <i />
+            </p>
+          )}
         </div>
+      )}
+      {ride.playing ? (
+        <div className="chips">
+          <button onClick={stop}>
+            <Pause size={13} /> 투어 멈추기
+          </button>
+        </div>
+      ) : (
+        offered.length > 0 && (
+          <div className="chips">
+            {offered.map((c) => (
+              <button key={c.label} onClick={() => send(c.send, c.label)}>
+                {c.label}
+              </button>
+            ))}
+          </div>
+        )
       )}
       {items.length > 0 && (
         <div className="chatCart">

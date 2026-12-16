@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import {
   CalendarCheck2,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   CircleUserRound,
   Info,
@@ -34,14 +35,15 @@ import Calendar, { hasTime } from './Calendar'
 import { Slots, Summary } from './Panels'
 import { CompanyForm, DetailRows, MailForm, QuoteSheet } from './Forms'
 import { Dialog, Guide, History, Login } from './Dialogs'
-import Concierge from './Concierge'
-import { guideName, type Effect } from './lib/concierge'
+import Concierge, { isInvite } from './Concierge'
+import { invites, tourChip, type Effect } from './lib/concierge'
 import Loader from './Loader'
 import guideModel from './tour/guide.glb?url'
 import guideIdle from './tour/guide-idle.mp4?url'
 import guideWave from './tour/guide-wave.mp4?url'
 import guideTalk from './tour/guide-talk.mp4?url'
 import type { Remote } from './tour/Tour'
+import type { Ride } from './tour/useScrollTour'
 import Courses from './Courses'
 import { Footer, Privacy, Terms } from './Policy'
 import './style.css'
@@ -50,7 +52,7 @@ const BookingTour = lazy(() =>
     default: ({ close, embedded }: { close: () => void; embedded?: unknown }) =>
       embedded ? (
         <div className="stage-loading" role="alert">
-          3D 공간을 불러오지 못했습니다. 오른쪽 채팅이나 아래 달력으로 예약할 수 있습니다.
+          3D 공간을 불러오지 못했습니다. 레코와의 채팅이나 아래 달력으로 예약할 수 있습니다.
         </div>
       ) : (
         <div className="tour-loading" role="alert">
@@ -107,9 +109,30 @@ function App() {
   const [alert, setAlert] = useState(''),
     [menu, setMenu] = useState(false)
   // The lobby guide's latest line, the chat's input and the embedded tour's controls.
-  const [said, setSaid] = useState('안녕하세요! 예약을 도와드릴게요.')
+  const [said, setSaid] = useState(invites[0])
   const chat = useRef<HTMLInputElement>(null)
   const remote = useRef<Remote | null>(null)
+  // The first screen. Scrolling down it walks through the rooms, and the booking board follows.
+  const track = useRef<HTMLElement>(null)
+  const reply = useRef<((text: string, shown: string) => void) | null>(null)
+  const [ride, setRide] = useState<Ride>({ playing: false, at: 'start' })
+  const [bubbled, setBubbled] = useState(false)
+  // Whether the room still fills most of the window.
+  const [over, setOver] = useState(true)
+  const loaded = !!v && !!day
+  useEffect(() => {
+    const look = () => {
+      const el = track.current
+      if (el) setOver(el.getBoundingClientRect().bottom > innerHeight * 0.4)
+    }
+    look()
+    addEventListener('scroll', look, { passive: true })
+    addEventListener('resize', look)
+    return () => {
+      removeEventListener('scroll', look)
+      removeEventListener('resize', look)
+    }
+  }, [loaded])
   const close = () => show('')
   // The date pressed right after another one closes a period. Any other press starts over with one day.
   function pickDay(d: string) {
@@ -260,9 +283,9 @@ function App() {
         </button>
       </div>
     ) : (
-      // The frame of the first screen, so the loading walk stays put while the page arrives.
+      // The frame of the first screen, so the loading scene stays put while the page arrives.
       <>
-        <header>
+        <header className="over">
           <div className="wrap navBar">
             <a className="brand" href="/">
               <img src="/mark.svg" alt="" />
@@ -270,21 +293,11 @@ function App() {
             </a>
           </div>
         </header>
-        <main className="wrap">
-          <section className="hero">
+        <main>
+          <section className="journey">
             <div className="stage">
               <Loader step={0} />
             </div>
-            <aside className="chat" aria-hidden="true">
-              <div className="chatHead">
-                <span className="face" />
-                <div>
-                  <b>{guideName}</b>
-                  <small>곧 인사드릴게요</small>
-                </div>
-              </div>
-              <div className="chatLog" />
-            </aside>
           </section>
         </main>
       </>
@@ -313,7 +326,8 @@ function App() {
     requireLogin('checkout')
   }
   const historyView = () => requireLogin('my')
-  const reveal = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
+  // At once: gliding there would rush the visitor through every room on the way.
+  const reveal = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'instant' })
   function act(effect: Effect) {
     if (modal) return
     if (effect.type === 'add') {
@@ -331,11 +345,11 @@ function App() {
     else show(effect.screen === 'quote' && quote ? 'sheet' : effect.screen)
   }
   function showTour() {
-    document.getElementById('tour')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    reveal('tour')
   }
   return (
     <>
-      <header>
+      <header className={over && !menu ? 'over' : ''}>
         <div className="wrap navBar">
           <a className="brand" href="/">
             <img src="/mark.svg" alt="" />
@@ -360,6 +374,16 @@ function App() {
                 운영 관리
               </button>
             )}
+            {v.me?.admin && (
+              <button
+                onClick={() => {
+                  setTour(true)
+                  setMenu(false)
+                }}
+              >
+                3D 투어 관리
+              </button>
+            )}
           </nav>
           <button className="login" onClick={() => requireLogin('')}>
             <UserRound size={17} />
@@ -370,9 +394,10 @@ function App() {
           </button>
         </div>
       </header>
-      <main className="wrap">
-        <section className="hero" id="tour">
+      <main>
+        <section className="journey" id="tour" ref={track}>
           <div className="stage">
+            <h1 className="unseen">AI 실습실 대관 예약</h1>
             {tour ? (
               <div className="stage-loading">3D 공간 투어를 크게 보고 있습니다.</div>
             ) : (
@@ -385,50 +410,75 @@ function App() {
                     say: said,
                     model: guideLook,
                     talk: () => chat.current?.focus({ preventScroll: true }),
-                    expand: () => setTour(true),
+                    accept: isInvite(said)
+                      ? { label: tourChip.label, run: () => reply.current?.(tourChip.send, tourChip.label) }
+                      : undefined,
+                    track,
+                    onRide: setRide,
+                    onBubble: setBubbled,
                     remote,
                   }}
                 />
               </Suspense>
             )}
+            <Concierge
+              v={v}
+              items={items}
+              act={act}
+              book={book}
+              onSay={setSaid}
+              input={chat}
+              ride={ride}
+              present={over && !modal && !tour}
+              bubbled={bubbled}
+              reply={reply}
+              stop={() => remote.current?.stop()}
+            />
+            {ride.at === 'start' && !ride.playing && (
+              <span className="scrollCue" aria-hidden="true">
+                스크롤하며 둘러보기
+                <ChevronDown size={18} />
+              </span>
+            )}
           </div>
-          <Concierge v={v} items={items} act={act} book={book} onSay={setSaid} input={chat} />
         </section>
-        {alert && (
-          <div className="banner row" role="alert">
-            {alert}
-            <button onClick={() => setAlert('')}>닫기</button>
+        <div className="wrap">
+          {alert && (
+            <div className="banner row" role="alert">
+              {alert}
+              <button onClick={() => setAlert('')}>닫기</button>
+            </div>
+          )}
+          <div className="board" id="reserve" tabIndex={-1}>
+            <Calendar v={v} day={day} until={until} onDay={pickDay} items={items} />
+            <Slots v={v} day={day} until={until} items={items} change={change} />
+            <Summary
+              stale={stale}
+              lines={lines}
+              remove={(l) => change(items.filter((s) => slotKey(s) !== slotKey(l)))}
+              reset={() => change([])}
+              quote={() => show(quote ? 'sheet' : 'quote')}
+              book={book}
+            />
           </div>
-        )}
-        <div className="board" id="reserve" tabIndex={-1}>
-          <Calendar v={v} day={day} until={until} onDay={pickDay} items={items} />
-          <Slots v={v} day={day} until={until} items={items} change={change} />
-          <Summary
-            stale={stale}
-            lines={lines}
-            remove={(l) => change(items.filter((s) => slotKey(s) !== slotKey(l)))}
-            reset={() => change([])}
-            quote={() => show(quote ? 'sheet' : 'quote')}
-            book={book}
-          />
+          <section className="tips">
+            <h3>
+              <Info size={18} />
+              예약 안내
+            </h3>
+            <ul>
+              <li>나잇(00:00 – 08:00)은 현재 운영하지 않습니다.</li>
+              <li>실습실 한 곳을 통째로 빌리는 요금이며 인원에 따라 달라지지 않습니다.</li>
+              <li>여러 날짜와 구간을 함께 예약할 수 있습니다. 연속 이용 시 추가 할인은 없습니다.</li>
+            </ul>
+            <button className="outline" onClick={guide}>
+              <Monitor size={17} />
+              PC 사양 및 요금표
+              <ChevronRight size={15} />
+            </button>
+          </section>
+          <Courses tour={showTour} />
         </div>
-        <section className="tips">
-          <h3>
-            <Info size={18} />
-            예약 안내
-          </h3>
-          <ul>
-            <li>나잇(00:00 – 08:00)은 현재 운영하지 않습니다.</li>
-            <li>실습실 한 곳을 통째로 빌리는 요금이며 인원에 따라 달라지지 않습니다.</li>
-            <li>여러 날짜와 구간을 함께 예약할 수 있습니다. 연속 이용 시 추가 할인은 없습니다.</li>
-          </ul>
-          <button className="outline" onClick={guide}>
-            <Monitor size={17} />
-            PC 사양 및 요금표
-            <ChevronRight size={15} />
-          </button>
-        </section>
-        <Courses tour={showTour} />
       </main>
       <Footer demo={v.demo} open={show} />
       {tour && !modal && (
