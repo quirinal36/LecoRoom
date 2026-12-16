@@ -1,77 +1,57 @@
 import * as T from 'three'
 import type { Fixture } from './furniture'
 
-// One shared texture for all displays. Draw a sample project in the editor so
-// the screens stay readable when the visitor sits down, without loading assets.
+// One shared texture for all displays: the studio's start screen, drawn here so
+// nothing has to load. The title is large enough to read from across the room.
 export function screens(items: Fixture[]) {
   const screens = items.filter((f) => f.kind === 'monitor' || f.kind === 'display')
   const canvas = document.createElement('canvas')
   canvas.width = 768
   canvas.height = 448
   const g = canvas.getContext('2d')!
-  function rect(x: number, y: number, w: number, h: number, color: string) {
-    g.fillStyle = color
-    g.fillRect(x, y, w, h)
+  const sans = 'Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'
+  function fill(x: number, y: number, w: number, h: number, from: string, to = from, radius = 0) {
+    const shade = g.createLinearGradient(x, y, x + w, y + h)
+    shade.addColorStop(0, from)
+    shade.addColorStop(1, to)
+    g.fillStyle = shade
+    g.beginPath()
+    g.roundRect(x, y, w, h, radius)
+    g.fill()
   }
-  function text(x: number, y: number, label: string, color = '#d5e2ff', size = 14) {
+  function text(x: number, y: number, label: string, color: string, font: string) {
     g.fillStyle = color
-    g.font = size + 'px monospace'
+    g.font = font + ' ' + sans
     g.fillText(label, x, y)
   }
-  rect(0, 0, 768, 448, '#182339')
-  rect(0, 0, 768, 38, '#0b172a')
-  text(20, 25, 'LECO  /  Studio', '#7bead6', 16)
-  text(602, 24, '301   •   Preview')
-  for (let i = 0; i < 3; i++) rect(16 + 24 * i, 51, 15, 13, ['#ffa89d', '#ffd07a', '#6ee0ca'][i])
-  text(109, 62, 'scene.ts')
-  rect(0, 78, 354, 336, '#132036')
-  const lines = [
-    '// Creative coding',
-    'const scene = new Scene()',
-    'const sky = new Sky()',
-    'scene.add(sky)',
-    '',
-    'function draw(time) {',
-    '  cube.rotateY(time)',
-    '  light.position.set(2, 5, 4)',
-    '  render(scene, camera)',
-    '}',
-    '',
-    'animate(draw)',
+  fill(0, 0, 768, 448, '#131a40', '#1d2a6b')
+  // Logo: the angle brackets from the lounge sign.
+  fill(40, 44, 76, 76, '#4f7cff', '#7b5cff', 18)
+  g.strokeStyle = 'white'
+  g.lineWidth = 7
+  g.lineCap = g.lineJoin = 'round'
+  g.stroke(new Path2D('M68 66 L54 82 L68 98 M88 66 L102 82 L88 98'))
+  text(136, 96, '렛츠코딩스튜디오', 'white', '800 58px')
+  text(138, 132, "LET'S CODING STUDIO", '#8fb4ff', '600 19px')
+  text(40, 196, '오늘 만들 작품을 골라 보세요', '#d9e3ff', '600 25px')
+  const works: [title: string, from: string, to: string][] = [
+    ['AI 코딩', '#ff8a5c', '#ffcf5c'],
+    ['게임 만들기', '#37c8a5', '#3d8bff'],
+    ['3D 모델링', '#a56bff', '#ff6fb1'],
+    ['작품 공유', '#3fa9ff', '#6a6cff'],
   ]
-  lines.forEach((line, i) => {
-    text(15, 109 + i * 23, String(i + 1), '#657899')
-    text(47, 109 + i * 23, line, ['#88d6bc', '#80b9ff', '#d7e0ff', '#f6c18a'][i % 4], 16)
+  works.forEach(([title, from, to], i) => {
+    const x = 40 + i * 176
+    fill(x, 222, 160, 168, '#f4f7ff', '#f4f7ff', 16)
+    fill(x + 10, 232, 140, 96, from, to, 10)
+    text(x + 14, 362, title, '#1a2350', '700 22px')
   })
-  const grad = g.createLinearGradient(0, 78, 0, 414)
-  grad.addColorStop(0, '#2540aa')
-  grad.addColorStop(1, '#288fcd')
-  g.fillStyle = grad
-  g.fillRect(363, 78, 405, 336)
-  g.strokeStyle = '#86dfff50'
-  for (let i = 0; i < 17; i++) {
-    g.beginPath()
-    g.moveTo(363 + i * 25, 324)
-    g.lineTo(363 + (i - 4) * 50, 414)
-    g.stroke()
-    if (i < 6) rect(363, 324 + i * i * 3, 405, 1, '#90edff55')
-  }
-  function face(path: string, color: string) {
-    g.fillStyle = color
-    g.fill(new Path2D(path))
-  }
-  face('M565 138 L661 189 L565 240 L469 189Z', '#acffef')
-  face('M469 189 L565 240 L565 346 L469 295Z', '#32d2be')
-  face('M565 240 L661 189 L661 295 L565 346Z', '#157c98')
-  text(381, 102, '3D VIEW', '#c6edff', 13)
-  rect(0, 414, 768, 34, '#0c5a88')
-  text(17, 437, '✓ Ready')
-  text(632, 437, 'UTF-8  •  TS')
+  text(40, 424, '● 접속됨   301호', '#7bead6', '600 17px')
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
   const mesh = new T.InstancedMesh(
     new T.PlaneGeometry(),
-    new T.MeshBasicMaterial({ map: texture }),
+    new T.MeshBasicMaterial({ map: texture, toneMapped: false }),
     screens.length,
   )
   mesh.userData.ids = screens.map((f) => f.id)

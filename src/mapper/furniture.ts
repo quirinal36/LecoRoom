@@ -12,6 +12,8 @@ export const kinds = [
   'display',
   'shelf',
   'projector',
+  'inkjet',
+  'laser',
   'other',
 ] as const
 export type Kind = (typeof kinds)[number]
@@ -26,12 +28,15 @@ export const types: Record<Kind, string> = {
   display: '이동식 디스플레이',
   shelf: '책장',
   projector: '프로젝터',
+  inkjet: '잉크젯 복합기',
+  laser: '레이저 복합기',
   other: '기타 집기',
 }
 export const specs = 'AMD 3400급 · RAM 16GB · SSD 512GB'
 const sizes: Record<Kind, [number, number, number, number]> = {
-  desk: [0.9, 0.6, 0.74, 0],
-  chair: [0.49, 0.49, 0.9, 0],
+  // Desker desks are 0.7 m deep.
+  desk: [0.9, 0.7, 0.74, 0],
+  chair: [0.47, 0.5, 0.8, 0],
   pc: [0.17, 0.41, 0.43, 0.04],
   monitor: [0.55, 0.18, 0.43, 0.74],
   table: [1.4, 0.64, 0.74, 0],
@@ -40,16 +45,20 @@ const sizes: Record<Kind, [number, number, number, number]> = {
   display: [1.25, 0.43, 1.77, 0],
   shelf: [1, 0.34, 1.64, 0],
   projector: [0.34, 0.29, 0.32, ceiling - 0.32],
+  inkjet: [0.38, 0.35, 0.24, 0.66],
+  laser: [0.42, 0.4, 0.34, 0.66],
   other: [0.5, 0.45, 0.66, 0],
 }
 const about: Partial<Record<Kind, string>> = {
   pc: '1인 1PC로 영상 편집과 AI 음악 제작, Unity·Roblox·Blender 실습을 할 수 있어요.',
-  desk: '모니터와 키보드, 마우스가 놓인 개인 실습 자리입니다.',
+  desk: '상판 깊이가 70cm인 Desker 책상이라 모니터와 키보드, 교재를 함께 펼쳐 놓고 실습할 수 있어요.',
   chair: '개인 실습용 의자입니다. 앉은 시점에서 화면을 끌면 주변과 통로가 보입니다.',
   monitor: '개인 실습용 PC와 연결된 모니터입니다.',
   board: '수업 중 판서와 아이디어 정리에 사용할 수 있어요.',
   display: '발표 자료나 실습 화면을 함께 볼 수 있어요.',
   projector: '수업 자료를 큰 화면으로 공유할 때 사용해요.',
+  inkjet: '컬러 인쇄와 스캔, 복사, 팩스를 할 수 있는 잉크젯 복합기입니다.',
+  laser: '문서를 빠르게 인쇄하고 복사할 수 있는 레이저 복합기입니다.',
 }
 export const maxItems = 300
 export const maxTourBytes = 1_500_000
@@ -134,7 +143,7 @@ export function station(group: string, x: number, y: number, angle = 0, label = 
     item('desk', group + '-desk', 0, 0),
     item('chair', group + '-chair', -0.04, 0.52),
     item('pc', group + '-pc', 0.29, 0.025),
-    item('monitor', group + '-monitor', -0.04, -0.12),
+    item('monitor', group + '-monitor', -0.04, -0.16),
   ]
   return transform(parts, { x: 0, y: 0 }, x, y, angle).map((f) => ({
     ...f,
@@ -161,12 +170,12 @@ export function furnish(l: Layout) {
       if (set.every(fits)) out.push(...set)
     }
   }
-  row('A', 1, 6, 6.69, 0.43, 0, 0.94)
+  row('A', 1, 6, 6.69, 0.48, 0, 0.94)
   row('A', 7, 4, 7.82, l.south3 * 0.43, 0, 0.94)
-  row('A', 11, 5, 7.35, l.south3 - 0.4, 180, 0.94)
-  row('B', 1, 5, 8.07, l.north2 + 0.41, 0, 0.95)
+  row('A', 11, 5, 7.35, l.south3 - 0.45, 180, 0.94)
+  row('B', 1, 5, 8.07, l.north2 + 0.46, 0, 0.95)
   row('B', 6, 2, 9.03, (depth + l.north2) / 2 - 0.24, 0, 0.95)
-  row('B', 8, 5, 7.71, depth - 0.43, 180, 0.93)
+  row('B', 8, 5, 7.71, depth - 0.48, 180, 0.93)
   out.push(
     item('board', 'board-a', l.west3 + 0.11, 1.65, 270),
     item('board', 'board-b', l.west2 + 0.11, 6.93, 270),
@@ -175,6 +184,11 @@ export function furnish(l: Layout) {
     item('projector', 'projection-a', 8.36, 2.1, 270),
     item('shelf', 'books', 12.8, 0.84, 98),
     item('bench', 'lobby-bench', 1.54, 0.36),
+    // Both printers stand on cabinets by the lobby wall; move them in the editor if needed.
+    ...(['inkjet', 'laser'] as const).flatMap((kind, i) => [
+      { ...item('other', kind + '-stand', 0.38, l.lobby - 1.9 + i * 0.8, 270), name: '복합기 받침대' },
+      item(kind, kind, 0.38, l.lobby - 1.9 + i * 0.8, 270),
+    ]),
     {
       ...item('table', 'glass-table', l.left + 0.36, (l.top + l.bottom) / 2, 270),
       width: 1.25,

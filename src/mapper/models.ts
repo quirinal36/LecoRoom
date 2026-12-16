@@ -10,13 +10,31 @@ export function models(items: Fixture[]) {
     black = 0x131b29,
     wood = 0xd5a269,
     white = 0xfaf8f1,
+    steel = 0x3a3d42,
+    shell = 0x1d1e21,
+    ink = 0x1c1d20,
     blue = 0x2563b8
   const sides = [-1, 1]
   for (const f of items) {
     const { width: w, height: h, depth: d } = f
     const parent = new T.Matrix4().makeRotationY((-f.angle * Math.PI) / 180).setPosition(f.x, f.z, f.y)
-    function part(x: number, y: number, z: number, a: number, b: number, c: number, color: number) {
-      const m = new T.Matrix4().makeScale(w * a, h * c, d * b).setPosition(x * w, (z + c / 2) * h, y * d)
+    // Lean tips the top of a part towards the back, splay towards the left.
+    function part(
+      x: number,
+      y: number,
+      z: number,
+      a: number,
+      b: number,
+      c: number,
+      color: number,
+      lean = 0,
+      splay = 0,
+    ) {
+      const m = new T.Matrix4().compose(
+        new T.Vector3(x * w, (z + c / 2) * h, y * d),
+        new T.Quaternion().setFromEuler(new T.Euler(lean, 0, splay)),
+        new T.Vector3(w * a, h * c, d * b),
+      )
       parts.push({ id: f.id, matrix: parent.clone().multiply(m), color })
     }
     function screen(bottom: number, height: number, depth: number) {
@@ -24,40 +42,59 @@ export function models(items: Fixture[]) {
       part(0.4, depth * 0.54, bottom + height * 0.025, 0.035, 0.03, height * 0.016, 0x57fdcc)
     }
     switch (f.kind) {
+      case 'desk':
+        // Desker desk: black laminate on birch plywood, with slim steel legs at the corners.
+        part(0, 0, 0.945, 1, 1, 0.035, 0xd8bf8e)
+        part(0, 0, 0.98, 1, 1, 0.02, 0x25272b)
+        for (const s of sides) {
+          for (const t of sides) part(s * 0.472, t * 0.462, 0, 0.045, 0.058, 0.945, steel)
+          part(0, s * 0.462, 0.885, 0.9, 0.03, 0.06, steel)
+        }
+        part(0.02, 0.2, 1, 0.77, 0.34, 0.006, 0xc65550)
+        part(0.02, 0.2, 1.006, 0.75, 0.315, 0.006, 0x121929)
+        part(-0.095, 0.19, 1.013, 0.46, 0.18, 0.018, metal)
+        for (let i = 0; i < 4; i++) part(-0.095, 0.13 + i * 0.04, 1.031, 0.44, 0.027, 0.007, black)
+        for (let i = 0; i < 12; i++) part(-0.28 + i * 0.034, 0.17, 1.038, 0.004, 0.114, 0.001, metal)
+        part(0.29, 0.19, 1.013, 0.07, 0.12, 0.045, metal)
+        break
       case 'bench':
       case 'table':
-      case 'desk': {
-        const pc = f.kind === 'desk'
         part(0, 0, 0.93, 1, 1, 0.055, wood)
-        part(0, 0, 0.985, 1, 1, 0.015, pc ? 0x333d4e : 0xebc591)
+        part(0, 0, 0.985, 1, 1, 0.015, 0xebc591)
         for (const sign of sides) {
           for (const t of sides) part(sign * 0.445, t * 0.39, 0.02, 0.038, 0.072, 0.91, charcoal)
           part(sign * 0.445, 0, 0, 0.05, 0.89, 0.055, black)
         }
-        part(0, -0.37, 0.64, 0.88, 0.048, 0.24, pc ? charcoal : wood)
-        if (pc) {
-          part(0.02, 0.235, 1, 0.77, 0.4, 0.006, 0xc65550)
-          part(0.02, 0.235, 1.006, 0.75, 0.37, 0.006, 0x121929)
-          part(-0.095, 0.22, 1.013, 0.46, 0.21, 0.018, metal)
-          for (let i = 0; i < 4; i++) part(-0.095, 0.15 + i * 0.047, 1.031, 0.44, 0.032, 0.007, black)
-          for (let i = 0; i < 12; i++) part(-0.28 + i * 0.034, 0.196, 1.038, 0.004, 0.134, 0.001, metal)
-          part(0.29, 0.22, 1.013, 0.07, 0.14, 0.045, metal)
-        }
+        part(0, -0.37, 0.64, 0.88, 0.048, 0.24, wood)
         break
-      }
       case 'chair':
-        part(0, 0.01, 0.44, 0.94, 0.88, 0.1, 0x384658)
-        part(0, 0.43, 0.57, 0.93, 0.13, 0.41, charcoal)
-        part(0, 0.35, 0.62, 0.79, 0.04, 0.29, 0x354052)
-        for (const s of sides) {
-          part(s * 0.39, 0.39, 0.45, 0.05, 0.06, 0.52, black)
-          part(s * 0.46, 0, 0.46, 0.05, 0.06, 0.22, metal)
-          part(s * 0.46, 0.02, 0.66, 0.08, 0.59, 0.04, black)
-          part(s * 0.42, 0, 0, 0.09, 0.1, 0.08, black)
-          part(0, s * 0.42, 0, 0.09, 0.1, 0.08, black)
-          part(0, 0, 0.06, s > 0 ? 0.94 : 0.09, s > 0 ? 0.09 : 0.94, 0.055, charcoal)
-        }
-        part(0, 0, 0.11, 0.105, 0.105, 0.34, metal)
+        // One-piece black shell on four thin splayed legs.
+        part(0, -0.03, 0.54, 0.94, 0.8, 0.035, shell)
+        part(0, -0.43, 0.515, 0.9, 0.1, 0.03, shell, 0.45)
+        part(0, 0.37, 0.55, 0.9, 0.07, 0.2, shell, 0.5)
+        part(0, 0.455, 0.7, 0.84, 0.05, 0.3, shell, 0.12)
+        for (const s of sides)
+          for (const t of sides) part(s * 0.36, t * 0.34, 0, 0.05, 0.05, 0.55, black, -t * 0.16, s * 0.16)
+        break
+      case 'inkjet':
+        // Tank printer: flat scanner lid, tilted panel, output tray and ink tanks at the front right.
+        part(0, -0.04, 0, 1, 0.88, 0.74, ink)
+        part(0, -0.04, 0.74, 0.97, 0.86, 0.2, 0x26272b)
+        part(-0.06, -0.06, 0.94, 0.6, 0.7, 0.06, ink)
+        part(-0.12, 0.4, 0.42, 0.62, 0.05, 0.3, 0x2c2d31, -0.5)
+        part(-0.12, 0.415, 0.5, 0.14, 0.03, 0.14, 0x7f93a3, -0.5)
+        part(-0.1, 0.42, 0.1, 0.58, 0.16, 0.05, 0x26272b)
+        part(0.4, 0.36, 0, 0.2, 0.2, 0.7, 0x26272b)
+        for (let i = 0; i < 4; i++) part(0.335 + i * 0.043, 0.465, 0.12, 0.028, 0.01, 0.22, 0xcfd3d6)
+        break
+      case 'laser':
+        part(0, 0, 0, 1, 0.94, 0.62, 0xe6e7e8)
+        part(0, 0.475, 0.05, 0.86, 0.02, 0.2, 0xcfd1d4)
+        part(0, 0.2, 0.4, 0.8, 0.5, 0.03, 0x2b2d31)
+        part(0, -0.04, 0.62, 1, 0.9, 0.2, 0x3a3d42)
+        part(0, -0.06, 0.82, 0.86, 0.6, 0.18, 0xe6e7e8)
+        part(0.02, 0.44, 0.66, 0.5, 0.06, 0.2, 0x2b2d31, -0.5)
+        part(0.02, 0.455, 0.72, 0.16, 0.03, 0.1, 0x7f93a3, -0.5)
         break
       case 'monitor':
         part(0, 0, 0, 0.4, 1, 0.045, charcoal)

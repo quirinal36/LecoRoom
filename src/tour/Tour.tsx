@@ -27,6 +27,8 @@ import { capacity, type Room } from '../lib/booking'
 import { type Camera, type TourData } from '../mapper/project'
 import { type Fixture, kinds, types } from '../mapper/furniture'
 import { createScene } from '../mapper/scene'
+import lightmap from './lightmap.jpg'
+import baked from './lightmap.json'
 import { useTourWalk } from './useTourWalk'
 import { walkArea, lookAround, walkStep } from '../mapper/navigation'
 import { entry, seatView, areas, roomOf, titleOf, contents, type Area } from './space'
@@ -119,7 +121,7 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
     }
     el.addEventListener('webglcontextlost', fallback)
     try {
-      const world = createScene(el, walking, walking, true)
+      const world = createScene(el, walking, walking, true, { url: lightmap, stamp: baked.stamp })
       scene.current = world
       world.setRoom(data.layout, data.doors, true, data.furniture)
     } catch {
