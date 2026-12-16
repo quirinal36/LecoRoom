@@ -14,17 +14,14 @@ type Payment = {
 }
 type Confirmation = { orderId: string; paymentKey: string; amount: number }
 
-export function tossKey(env: Env) {
-  if (!env.TOSS_CLIENT_KEY || !env.TOSS_SECRET_KEY) return null
-  const test = env.TOSS_CLIENT_KEY.startsWith('test_ck_')
-  const live = env.TOSS_CLIENT_KEY.startsWith('live_ck_')
-  if (
-    (test && env.TOSS_SECRET_KEY.startsWith('test_sk_')) ||
-    (live && env.TOSS_SECRET_KEY.startsWith('live_sk_'))
-  )
-    return env.TOSS_CLIENT_KEY
-  return null
+// Toss issues two key sets: checkout/payment-window keys (gck, gsk) and per-service API keys (ck, sk).
+// Both work with the payment window, but a client key only pairs with the secret key of its own set.
+export function tossMode(env: Env) {
+  const pair = /^(test|live)_(g?)ck_/.exec(env.TOSS_CLIENT_KEY ?? '')
+  if (!pair || !env.TOSS_SECRET_KEY?.startsWith(pair[1] + '_' + pair[2] + 'sk_')) return null
+  return pair[1] as 'test' | 'live'
 }
+export const tossKey = (env: Env) => (tossMode(env) ? env.TOSS_CLIENT_KEY! : null)
 
 async function request(env: Env, id: string, body?: Confirmation): Promise<Payment | null> {
   if (!tossKey(env)) throw new BookingError('결제 설정을 확인해 주세요.', 503)

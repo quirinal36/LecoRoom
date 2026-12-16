@@ -2,7 +2,7 @@ import { XMLBuilder, XMLParser } from 'fast-xml-parser'
 import { kstDay, plan, shift, starts, totals, won, type Invoice, type Line } from '../src/lib/booking'
 import { hex, uid, type Env } from './env'
 import { expire, type Row } from './store'
-import { reconcile } from './payments'
+import { reconcile, tossMode } from './payments'
 
 type Result = { state: 'accepted' | 'review' | 'issued' | 'test' | 'failed' | 'skipped'; ref?: string }
 // Days before the first day of use on which a reminder is sent, keyed by job kind.
@@ -15,7 +15,7 @@ async function notify(env: Env, row: Row, days: number, now: number): Promise<Re
   const { day, room, period } = firstLine(lines)
   // A reminder that could not go out on its day would state the wrong number of days.
   if (days && shift(kstDay(now), days) !== day) return { state: 'skipped' }
-  if (!env.TOSS_SECRET_KEY?.startsWith('live_sk_')) return { state: 'test' }
+  if (tossMode(env) !== 'live') return { state: 'test' }
   const schedule =
     day +
     ' ' +
@@ -162,8 +162,8 @@ export function invoiceBody(env: Env, row: Row, lines: Line[]) {
 
 async function issue(env: Env, row: Row): Promise<Result> {
   const lines: Line[] = JSON.parse(row.lines)
-  const test = env.BAROBILL_MODE === 'test' && env.TOSS_SECRET_KEY?.startsWith('test_sk_')
-  const live = env.BAROBILL_MODE === 'live-on-use' && env.TOSS_SECRET_KEY?.startsWith('live_sk_')
+  const test = env.BAROBILL_MODE === 'test' && tossMode(env) === 'test'
+  const live = env.BAROBILL_MODE === 'live-on-use' && tossMode(env) === 'live'
   if (
     (!test && !live) ||
     !env.BAROBILL_CERT_KEY ||
