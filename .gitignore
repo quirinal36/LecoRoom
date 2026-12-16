@@ -18,3 +18,5 @@ output/301-tour.html
 output/bake/
 # OAuth client files downloaded from provider consoles
 *client_secret*.json
+# graphify knowledge graph outputs (regenerate with /graphify)
+graphify-out/
