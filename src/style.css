@@ -378,6 +378,9 @@ h3 {
   color: #bdc6d5;
   font-weight: 450;
 }
+.dates button.in {
+  background: var(--pale);
+}
 .dates button[aria-pressed='true'],
 .dates button[aria-pressed='true']:hover {
   background: var(--blue);

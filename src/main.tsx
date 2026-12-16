@@ -78,6 +78,9 @@ function App() {
   const [tour, setTour] = useState(location.hash === '#tour')
   const [v, setV] = useState<Snapshot>(),
     [day, setDay] = useState('')
+  // until is the last day of a selected period. extend is set while one more date would complete a period.
+  const [until, setUntil] = useState(''),
+    [extend, setExtend] = useState(false)
   const [items, setItems] = useState<Picked[]>(readCart),
     [quote, setQuote] = useState<Quote>()
   const [modal, show] = useState<Modal>(''),
@@ -85,7 +88,15 @@ function App() {
   const [alert, setAlert] = useState(''),
     [menu, setMenu] = useState(false)
   const close = () => show('')
+  // The date pressed right after another one closes a period. Any other press starts over with one day.
+  function pickDay(d: string) {
+    const range = extend && d !== day
+    setDay(range && d < day ? d : range ? day : d)
+    setUntil(range ? (d < day ? day : d) : '')
+    setExtend(!range)
+  }
   function change(next: Picked[]) {
+    setExtend(false)
     setItems(next)
     sessionStorage.setItem('cart', JSON.stringify(next))
     setQuote(undefined)
@@ -296,8 +307,8 @@ function App() {
           </div>
         )}
         <div className="board" id="reserve" tabIndex={-1}>
-          <Calendar v={v} day={day} onDay={setDay} items={items} />
-          <Slots v={v} day={day} items={items} change={change} />
+          <Calendar v={v} day={day} until={until} onDay={pickDay} items={items} />
+          <Slots v={v} day={day} until={until} items={items} change={change} />
           <Summary
             stale={stale}
             lines={lines}

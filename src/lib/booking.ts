@@ -42,6 +42,25 @@ export const slotKey = (s: Slot) => [s.day, s.room, s.period].join('/')
 export const open = (s: Slot) =>
   bookable.includes(s.room) && (s.room === 'A' || s.period === 'evening' || weekday(s.day) === 0)
 export const starts = (s: Slot) => Date.parse(s.day + 'T00:00:00+09:00') + plan[s.period].start * 3600000
+// Every date from one day to another, both included.
+export const between = (from: string, to: string) =>
+  Array.from({ length: (Date.parse(to) - Date.parse(from)) / 86400000 + 1 }, (_, i) => shift(from, i))
+// One period of one room over several days: the days already in the cart and the days that can be added.
+export function across(
+  days: string[],
+  room: Room,
+  period: Period,
+  items: Picked[],
+  now: number,
+  taken: string[],
+) {
+  const keys = new Set(items.map(slotKey))
+  const all = days.map((day) => ({ day, room, period }))
+  return {
+    mine: all.filter((s) => keys.has(slotKey(s))),
+    free: all.filter((s) => !keys.has(slotKey(s)) && !unavailable(s, now, taken)),
+  }
+}
 export function unavailable(s: Slot, now: number, taken: string[]) {
   if (!open(s)) return '미운영'
   if (!inRange(s.day, now) || starts(s) <= now) return '마감'

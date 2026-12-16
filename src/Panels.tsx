@@ -13,6 +13,8 @@ import {
   X,
 } from 'lucide-react'
 import {
+  across,
+  between,
   capacity,
   dateLabel,
   periods,
@@ -23,6 +25,7 @@ import {
   totals,
   unavailable,
   weekend,
+  type Slot,
   won,
   type Line,
   type Picked,
@@ -32,14 +35,18 @@ const icons = { night: Moon, day: Sun, evening: Sunset }
 export function Slots({
   v,
   day,
+  until,
   items,
   change,
 }: {
   v: Snapshot
   day: string
+  until: string
   items: Picked[]
   change: (a: Picked[]) => void
 }) {
+  const days = until ? between(day, until) : [day]
+  const sum = (slots: Slot[]) => won(totals(slots.map(price)).total)
   return (
     <section className="panel slots">
       <div className="row">
@@ -47,7 +54,10 @@ export function Slots({
           <Clock3 />
           실습실 및 시간 선택
         </h2>
-        <span className="date">{dateLabel(day)}</span>
+        <span className="date">
+          {dateLabel(day)}
+          {until && ' – ' + dateLabel(until)}
+        </span>
       </div>
       {bookable.map((room) => {
         return (
@@ -62,29 +72,33 @@ export function Slots({
               </div>
             </div>
             {periods.map((period) => {
-              const item = { room, day, period },
-                key = slotKey(item),
-                Icon = icons[period]
-              const picked = items.some((s) => slotKey(s) === key)
-              const blocked = unavailable(item, v.now, v.taken)
+              const Icon = icons[period]
+              // Over a period one button stands for every day that can still be booked.
+              const { mine, free } = across(days, room, period, items, v.now, v.taken)
+              const picked = !!mine.length && !free.length
+              const count = mine.length + free.length
+              const hours = plan[period].hours + (until && count ? ' · ' + count + '일' : '')
+              const cost = count
+                ? sum([...mine, ...free])
+                : until
+                  ? '예약 불가'
+                  : unavailable({ room, day, period }, v.now, v.taken)
+              const drop = new Set(mine.map(slotKey))
               return (
                 <button
                   key={period}
                   className={'slot ' + period}
                   aria-pressed={picked}
-                  aria-label={[
-                    room + '실',
-                    plan[period].name,
-                    plan[period].hours,
-                    blocked || won(price(item).total),
-                  ].join(' ')}
-                  disabled={!!blocked && !picked}
-                  onClick={() => change(picked ? items.filter((s) => slotKey(s) !== key) : [...items, item])}
+                  aria-label={[room + '실', plan[period].name, hours, cost].join(' ')}
+                  disabled={!count}
+                  onClick={() =>
+                    change(picked ? items.filter((s) => !drop.has(slotKey(s))) : [...items, ...free])
+                  }
                 >
                   <Icon className="timeIcon" />
                   <strong>{plan[period].name}</strong>
-                  <span>{plan[period].hours}</span>
-                  <b>{blocked || won(price(item).total)}</b>
+                  <span>{hours}</span>
+                  <b>{cost}</b>
                   <i>{picked && <Check size={12} strokeWidth={3.5} />}</i>
                 </button>
               )
@@ -94,9 +108,11 @@ export function Slots({
       })}
       <div className="priceInfo">
         <Info size={15} />
-        {weekend(day)
-          ? '주말 할인 10%와 부가세가 반영된 금액입니다.'
-          : '부가세 포함 금액이며, 여러 구간을 선택할 수 있어요.'}
+        {until
+          ? '기간 중 예약할 수 있는 날이 한 번에 담깁니다. 주말 할인과 부가세가 반영된 금액입니다.'
+          : weekend(day)
+            ? '주말 할인 10%와 부가세가 반영된 금액입니다.'
+            : '부가세 포함 금액이며, 여러 구간을 선택할 수 있어요.'}
       </div>
     </section>
   )

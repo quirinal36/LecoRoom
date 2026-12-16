@@ -1,5 +1,12 @@
 import { useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, CircleHelp, TicketPercent } from 'lucide-react'
+import {
+  CalendarDays,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  CircleHelp,
+  TicketPercent,
+} from 'lucide-react'
 import {
   dateLabel,
   days,
@@ -19,10 +26,12 @@ export const hasTime = (v: Snapshot, day: string) =>
 interface Props {
   v: Snapshot
   day: string
+  // Last day of a selected period, or '' when a single day is selected.
+  until: string
   onDay: (d: string) => void
   items: Picked[]
 }
-export default function Calendar({ v, day, onDay, items }: Props) {
+export default function Calendar({ v, day, until, onDay, items }: Props) {
   const today = kstDay(v.now),
     end = shift(today, 60)
   const [month, setMonth] = useState(day.slice(0, 7))
@@ -59,17 +68,21 @@ export default function Calendar({ v, day, onDay, items }: Props) {
           if (!value.startsWith(month)) return <span key={i} />
           const free = hasTime(v, value)
           const has = items.some((s) => s.day === value)
+          const inside = value > day && value < until
           return (
             <button
               key={i}
               disabled={!free}
-              aria-pressed={value === day}
+              aria-pressed={value === day || value === until}
               aria-current={value === today ? 'date' : undefined}
               onClick={() => onDay(value)}
               aria-label={
-                dateLabel(value, true) + (has ? ' 선택한 일정 있음' : '') + (free ? '' : ' 예약 불가')
+                dateLabel(value, true) +
+                (inside ? ' 선택한 기간' : '') +
+                (has ? ' 선택한 일정 있음' : '') +
+                (free ? '' : ' 예약 불가')
               }
-              className={has ? 'has' : ''}
+              className={(has ? 'has' : '') + (inside ? ' in' : '')}
             >
               {Number(value.slice(-2))}
             </button>
@@ -94,6 +107,10 @@ export default function Calendar({ v, day, onDay, items }: Props) {
         <p>
           <TicketPercent size={17} />
           토·일요일은 대관료 10% 할인
+        </p>
+        <p>
+          <CalendarRange size={16} />
+          날짜를 이어서 하나 더 누르면 그날까지 기간 선택
         </p>
         <p>
           <CircleHelp size={16} />
