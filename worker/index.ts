@@ -14,6 +14,8 @@ import {
 import { actor, admin, auth, member, providers } from './auth'
 import { uid, type Bindings, type Env } from './env'
 import { processJobs, scheduled } from './jobs'
+import { models } from './clrouter'
+import { ask, usage } from './concierge'
 import { confirm, tossKey } from './payments'
 import { makePDF } from './pdf'
 import { getQuote, limit, newQuote, sendQuote } from './quotes'
@@ -101,6 +103,7 @@ app.post('/admin/tour', async (c) => {
     .run()
   return c.json({ ok: true })
 })
+app.post('/concierge', ask)
 app.post('/quotes', newQuote)
 app.get('/quotes/:id', async (c) => c.json(await getQuote(c, c.req.param('id'))))
 app.get('/quotes/:id/pdf', async (c) => {
@@ -170,6 +173,15 @@ app.get('/admin', async (c) => {
     'SELECT day,room,period FROM slots WHERE order_id IS NULL ORDER BY day',
   ).all()
   return c.json({ blocks: blocks.results, orders: await orders(c.env.DB) })
+})
+// What the AI guide has cost and how much budget is left; ?models=1 adds the models the key may use.
+app.get('/admin/ai', async (c) => {
+  admin(c)
+  const key = c.env.CLROUTER_API_KEY
+  return c.json({
+    ...(await usage(c.env, Date.now())),
+    models: key && c.req.query('models') ? await models(key, { budgetMs: 10000 }) : undefined,
+  })
 })
 app.post('/admin/blocks', async (c) => {
   const user = admin(c),

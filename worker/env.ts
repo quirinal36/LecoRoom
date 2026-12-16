@@ -29,6 +29,10 @@ export interface Env {
   BAROBILL_CONTACT?: string
   BAROBILL_EMAIL?: string
   BAROBILL_MODE?: string
+  // CLRouter key for the lobby guide's AI answers. Without it the guide answers by rule only.
+  CLROUTER_API_KEY?: string
+  // A model id from GET /v1/models. Defaults to plexus/gpt-sol.
+  CLROUTER_MODEL?: string
 }
 export type Actor = { id: string; name: string; admin: boolean }
 export type Bindings = { Bindings: Env; Variables: { demo: boolean; user: Actor | null } }
