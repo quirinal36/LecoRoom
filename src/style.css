@@ -402,180 +402,85 @@ nav .active:after {
     animation: none;
   }
 }
-/* The loading walk: the guide crosses the track to the door of room 301. */
+/* The loading screen: room 301 drawn in light until the real one is ready. */
 .loader {
   position: absolute;
   inset: 0;
   z-index: 3;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 14px;
-  padding: 24px;
-  color: #1c46d7;
-  background: radial-gradient(ellipse at center, #fdfefe 0%, #edf3fc 74%, #e4ecfa);
+  isolation: isolate;
+  overflow: hidden;
+  color: #f0fbff;
+  background: radial-gradient(ellipse at 50% 48%, #092538 0%, #041320 47%, #020912 80%);
   transition: opacity 0.5s;
 }
 .loader.done {
   opacity: 0;
   pointer-events: none;
 }
-.loader > b {
-  font-size: 15px;
-  font-weight: 650;
-}
-.loaderTrack {
-  position: relative;
-  width: min(320px, 62vw);
-  height: 8px;
-  margin: 58px 34px 4px 0;
-  border-radius: 4px;
-  background: #d5e0f6;
-}
-.loaderFill {
+.loader canvas {
   position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #6f91f5, var(--blue));
-  animation: loadFill 6s cubic-bezier(0.1, 0.7, 0.2, 1) both;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  mask-image: linear-gradient(transparent, #000 11% 80%, transparent 91%);
 }
-@keyframes loadFill {
-  from {
-    width: calc(var(--from) * 100%);
-  }
-  to {
-    width: calc(var(--to) * 100%);
-  }
-}
-.walker {
+.loaderHead {
   position: absolute;
-  bottom: 8px;
-  width: 26px;
-  height: 46px;
-  margin-left: -13px;
-  animation:
-    loadWalk 6s cubic-bezier(0.1, 0.7, 0.2, 1) both,
-    loadBob 0.36s ease-in-out infinite alternate;
+  inset: 22px 26px auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font:
+    12px/1.4 Consolas,
+    'SFMono-Regular',
+    monospace;
+  letter-spacing: 0.14em;
+  color: #94bbcb;
 }
-@keyframes loadWalk {
-  from {
-    left: calc(var(--from) * 100%);
-  }
-  to {
-    left: calc(var(--to) * 100%);
-  }
+.loaderHead b {
+  font-weight: 600;
+  letter-spacing: 0.21em;
+  color: #d3f8ff;
 }
-@keyframes loadBob {
-  to {
-    translate: 0 -2px;
-  }
-}
-.walker span {
-  position: absolute;
-  left: 50%;
-}
-/* Head with hair, hoodie, and two legs that swing in turn. */
-.walker span:nth-child(1) {
-  top: 0;
-  width: 16px;
-  height: 16px;
-  margin-left: -8px;
-  border-radius: 50%;
-  background: #f1c7a4;
-  border-top: 5px solid #2a1f1b;
-  z-index: 1;
-}
-.walker span:nth-child(2) {
-  top: 14px;
-  width: 18px;
-  height: 20px;
-  margin-left: -9px;
-  border-radius: 8px 8px 5px 5px;
-  background: #2f62ee;
-}
-.walker span:nth-child(n + 3) {
-  top: 31px;
+.loaderHead b:before {
+  content: '';
+  display: inline-block;
   width: 6px;
-  height: 15px;
-  margin-left: -3px;
-  border-radius: 3px;
-  background: #1d2a4a;
-  transform-origin: 50% 2px;
-  animation: loadStep 0.72s ease-in-out infinite;
+  height: 6px;
+  margin: 0 12px 2px 0;
+  border-radius: 50%;
+  background: #69efff;
+  box-shadow: 0 0 12px #51dfff;
 }
-.walker span:nth-child(4) {
-  animation-delay: -0.36s;
-}
-@keyframes loadStep {
-  0%,
-  100% {
-    rotate: 30deg;
-  }
-  50% {
-    rotate: -30deg;
-  }
-}
-.loaderDoor {
+.loaderText {
   position: absolute;
-  left: 100%;
-  bottom: 0;
-  width: 34px;
-  height: 54px;
-  padding-top: 6px;
-  border: 3px solid #23272e;
-  border-bottom: 0;
-  border-radius: 4px 4px 0 0;
-  background: #252a3a;
-  color: #c9d3ff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
+  inset: auto 12px 5.2%;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
   text-align: center;
 }
-.loaderDoor:after {
-  content: '';
-  position: absolute;
-  left: 5px;
-  top: 28px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #ffd76a;
+.loaderText small {
+  font:
+    11px/1.4 Consolas,
+    'SFMono-Regular',
+    monospace;
+  letter-spacing: 0.24em;
+  color: #7ee8fa;
 }
-.loader ol {
-  display: flex;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.loaderText strong {
+  font-size: clamp(16px, 2vw, 21px);
+  font-weight: 600;
+  letter-spacing: -0.04em;
 }
-.loader li {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #cbd7f0;
-}
-.loader li.past {
-  background: var(--blue);
-}
-.loader li.now {
-  background: var(--blue);
-  animation: loadDot 0.9s ease-in-out infinite alternate;
-}
-@keyframes loadDot {
-  to {
-    scale: 1.5;
-    opacity: 0.55;
+@media (max-width: 640px) {
+  .loaderHead {
+    inset: 16px 16px auto;
+    font-size: 10px;
   }
-}
-/* Without motion the bar still fills; the figure stands still on it. */
-@media (prefers-reduced-motion: reduce) {
-  .walker {
-    animation: loadWalk 6s cubic-bezier(0.1, 0.7, 0.2, 1) both;
-  }
-  .walker span,
-  .loader li.now {
-    animation: none;
+  .loaderText {
+    gap: 5px;
   }
 }
 .tour-loading {
