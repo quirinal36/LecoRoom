@@ -473,7 +473,9 @@ export default function Tour({ data, close, reserve, admin, estimated = true }: 
                           : playback === 'playing'
                             ? corridor
                               ? '복도에서 A실과 B실로 들어갈 수 있어요.'
-                              : '로비에서 복도를 지나 A실을 둘러보고 B실 안쪽까지 걸어갑니다.'
+                              : data.route
+                                ? '자동 투어로 301호를 차례로 둘러봅니다.'
+                                : '로비에서 복도를 지나 A실을 둘러보고 B실 안쪽까지 걸어갑니다.'
                             : playback === 'blocked'
                               ? '통로가 막혀 자동 투어를 시작할 수 없어요. 위에서 공간을 선택하세요.'
                               : '공간을 선택해 이동하거나 집기를 눌러 자세히 살펴보세요.'}

@@ -1,0 +1,45 @@
+.route .route-insert {
+  cursor: copy;
+  opacity: 0.55;
+}
+.route .route-insert:hover {
+  opacity: 1;
+}
+.re-summary[data-valid='false'] {
+  color: #b63b27;
+  border-color: #f0c2b8;
+}
+.re-play {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 12px;
+}
+.re-play input[type='range'] {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+  padding: 0;
+  border: none;
+  accent-color: var(--blue);
+}
+.re-play span {
+  justify-self: end;
+  font-size: 13px;
+  color: #526076;
+  font-variant-numeric: tabular-nums;
+}
+.re-info {
+  padding: 9px;
+  background: #eef4ff;
+  color: #2453bb;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.fe-inspector .fe-notice {
+  line-height: 1.5;
+}
+.re-restore {
+  align-self: flex-start;
+}

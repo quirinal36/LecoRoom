@@ -3,7 +3,7 @@ import { Maximize, Minus, Plus } from 'lucide-react'
 import { Bearing, Cone, Drawing, Marker, WallsEditor } from './Drawing'
 import { clamp, constrain, depth, inside, type Point } from './room'
 import { dragDoor, isDoor, translate, type EditMode, type Target } from './architecture'
-import { editCamera, ids, type Camera, type Id } from './project'
+import { editCamera, ids, type Camera, type Id, type Waypoint } from './project'
 import type { Editor } from './useProject'
 import { Symbols } from './Symbols'
 import type { Fixture } from './furniture'
@@ -26,8 +26,180 @@ type Props = {
     select: (id: string) => void
     move: (f: Fixture, dx: number, dy: number) => void
   }
+  routing?: Routing
 }
-export default function Plan({ editor, hand, mode, furnishing }: Props) {
+// The tour route as numbered points. Callbacks take absolute positions so a
+// drag can keep working from the route as it was on pointer down.
+export type Routing = {
+  points: Waypoint[]
+  blocked: boolean[]
+  path: Point[]
+  chosen: number
+  walker?: Camera
+  select: (index: number) => void
+  move: (index: number, point: Point, alone: boolean) => void
+  insert: (index: number, point: Point) => void
+  aim: (index: number, heading: number) => void
+}
+type Node = { kind: 'point' | 'insert' | 'look'; index: number }
+// A walk that returns the way it came has points on top of each other.
+export const stacked = (points: Point[], index: number) =>
+  points.flatMap((p, i) => (Math.hypot(p.x - points[index].x, p.y - points[index].y) < 0.011 ? [i] : []))
+function RouteLayer({
+  routing,
+  items,
+  scale,
+  press,
+}: {
+  routing: Routing
+  items: Fixture[]
+  scale: number
+  press: (e: PointerEvent, node: Node) => void
+}) {
+  const { points, blocked, path, chosen, walker } = routing
+  const unit = Math.min(1 / scale, 0.04)
+  const active = points[chosen]
+  return (
+    <g className="route">
+      <g pointerEvents="none" opacity=".5">
+        <Symbols items={items.filter((f) => f.visible)} />
+      </g>
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none">
+        {points.slice(1).map((p, i) => (
+          <line
+            key={i}
+            x1={points[i].x}
+            y1={points[i].y}
+            x2={p.x}
+            y2={p.y}
+            data-blocked={blocked[i] || undefined}
+            stroke={blocked[i] ? '#d8452e' : '#7f93b0'}
+            strokeWidth={(blocked[i] ? 3 : 1.4) * unit}
+            strokeDasharray={blocked[i] ? undefined : `${5 * unit} ${5 * unit}`}
+          />
+        ))}
+        {path.length > 1 && (
+          <polyline
+            className="route-path"
+            points={path.map((p) => p.x + ',' + p.y).join(' ')}
+            stroke="#2559ec"
+            strokeOpacity=".8"
+            strokeWidth={3.4 * unit}
+          />
+        )}
+      </g>
+      {walker && (
+        <>
+          <Cone camera={walker} scale={scale} />
+          <g
+            className="route-walker"
+            pointerEvents="none"
+            transform={`translate(${walker.x} ${walker.y}) rotate(${walker.heading}) scale(${unit})`}
+          >
+            <circle r="12" fill="#12a48b" stroke="white" strokeWidth="2.2" />
+            <path d="M0 -7.5L5.5 5.5 0 3-5.5 5.5Z" fill="white" />
+          </g>
+        </>
+      )}
+      {points.slice(1).map((p, i) =>
+        Math.hypot(p.x - points[i].x, p.y - points[i].y) * scale < 46 ? null : (
+          <g
+            key={i}
+            className="route-insert"
+            data-insert={i + 1}
+            transform={`translate(${(points[i].x + p.x) / 2} ${(points[i].y + p.y) / 2}) scale(${unit})`}
+            onPointerDown={(e) => press(e, { kind: 'insert', index: i + 1 })}
+          >
+            <title>끌어서 지점 추가</title>
+            <circle r="13" fill="transparent" />
+            <circle className="pin" r="6.5" fill="white" stroke="#2559ec" strokeWidth="1.6" />
+            <path d="M-3.2 0H3.2M0 -3.2V3.2" stroke="#2559ec" strokeWidth="1.6" />
+          </g>
+        ),
+      )}
+      {active?.look !== undefined && (
+        <Bearing
+          camera={{ ...active, heading: active.look } as Camera}
+          scale={scale}
+          length={Math.max(52, scale * 1.1)}
+          start={(e) => press(e, { kind: 'look', index: chosen })}
+        />
+      )}
+      {points.map((_, top) => {
+        const stack = stacked(points, top)
+        if (stack.at(-1) !== top) return null
+        const on = stack.includes(chosen)
+        const i = on ? chosen : top
+        const p = points[i]
+        const fill = on ? '#2559ec' : p.look !== undefined ? '#b25a12' : '#334158'
+        const label = stack.map((n) => n + 1).join('·')
+        const r = on ? 13.5 : 11.5
+        const half = Math.max(r, label.length * 3.6 + 6)
+        return (
+          <g
+            key={top}
+            className="marker"
+            data-waypoint={i}
+            data-stack={label}
+            transform={`translate(${p.x} ${p.y}) scale(${unit})`}
+            onPointerDown={(e) => press(e, { kind: 'point', index: i })}
+          >
+            <title>
+              {label}번 지점{p.look !== undefined ? ' · 멈춤' : ''}
+              {stack.length > 1 ? ' · 겹친 지점은 함께 이동 (Alt: 하나만)' : ''}
+            </title>
+            <circle r="20" fill="transparent" />
+            {on && (
+              <rect
+                x={-half - 5.5}
+                y="-19"
+                width={2 * half + 11}
+                height="38"
+                rx="19"
+                fill="#2660ff"
+                fillOpacity=".19"
+                stroke="#4079ff"
+                strokeOpacity=".52"
+              />
+            )}
+            {p.look !== undefined && !on && (
+              <path
+                transform={`rotate(${p.look})`}
+                d="M-5 -14L0 -22L5 -14Z"
+                fill={fill}
+                stroke="#fff"
+                strokeWidth="1.3"
+                strokeLinejoin="round"
+              />
+            )}
+            <rect
+              className="pin"
+              x={-half}
+              y={-r}
+              width={2 * half}
+              height={2 * r}
+              rx={r}
+              fill={fill}
+              stroke="#fff"
+              strokeWidth="2"
+            />
+            <text
+              y="4.3"
+              fontSize={label.length > 1 ? 11 : 12.5}
+              fontWeight="750"
+              fill="white"
+              textAnchor="middle"
+            >
+              {label}
+            </text>
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
+export default function Plan({ editor, hand, mode, furnishing, routing }: Props) {
   const editing = !!mode
   const { project, id, change, select, begin, end } = editor
   const selected = project.cameras[ids.indexOf(id)]
@@ -69,7 +241,13 @@ export default function Plan({ editor, hand, mode, furnishing }: Props) {
     return () => obs.disconnect()
   }, [])
   useLayoutEffect(() => {
-    if (!furnishing && !editing && !drag.current && (px < 30 || py < 65 || px > w - 30 || py > h - 65)) {
+    if (
+      !furnishing &&
+      !routing &&
+      !editing &&
+      !drag.current &&
+      (px < 30 || py < 65 || px > w - 30 || py > h - 65)
+    ) {
       setView((v) => ({ ...v, x: (6.43 - selected.x) * k, y: (depth / 2 - selected.y) * k }))
     }
   }, [id, selected.x, selected.y])
@@ -92,11 +270,11 @@ export default function Plan({ editor, hand, mode, furnishing }: Props) {
     const rect = ref.current!.getBoundingClientRect()
     return { x: (e.clientX - rect.x - tx) / k, y: (e.clientY - rect.y - ty) / k }
   }
-  function down(e: PointerEvent, item?: Camera | 'turn' | Target, fixture?: Fixture) {
+  function down(e: PointerEvent, item?: Camera | 'turn' | Target, fixture?: Fixture, node?: Node) {
     if (drag.current || e.button > 1) return
     e.stopPropagation()
     e.preventDefault()
-    if (mode || furnishing) ref.current!.focus({ preventScroll: true })
+    if (mode || furnishing || routing) ref.current!.focus({ preventScroll: true })
     const p = point(e)
     ref.current!.setPointerCapture(e.pointerId)
     begin()
@@ -107,6 +285,29 @@ export default function Plan({ editor, hand, mode, furnishing }: Props) {
     }
     drag.current = action
     if (hand || e.button === 1) return
+    if (routing) {
+      const { points } = routing
+      const at = node && points[node.index]
+      if (!node) action.tap = (p) => inside(p) && routing.insert(points.length, constrain(p))
+      else if (node.kind === 'insert') {
+        action.tap = action.move = (p) => routing.insert(node.index, constrain(p))
+      } else if (node.kind === 'point' && at) {
+        const stack = stacked(points, node.index)
+        const again = routing.chosen === node.index
+        routing.select(node.index)
+        // A second click on a pile steps to the point underneath.
+        action.tap = () => again && routing.select(stack[(stack.indexOf(node.index) + 1) % stack.length])
+        action.move = (_, dx, dy) =>
+          routing.move(node.index, constrain({ x: at.x + dx, y: at.y + dy }), e.altKey)
+      } else if (at) {
+        action.tap = action.move = ({ x, y }) => {
+          if (Math.hypot(x - at.x, y - at.y) * k < 12) return
+          const heading = (Math.round((Math.atan2(x - at.x, at.y - y) * 180) / Math.PI) + 360) % 360
+          routing.aim(node.index, heading)
+        }
+      }
+      return
+    }
     if (furnishing) {
       if (fixture) {
         furnishing.select(fixture.id)
@@ -193,8 +394,15 @@ export default function Plan({ editor, hand, mode, furnishing }: Props) {
         }}
       >
         <g transform={`translate(${tx} ${ty}) scale(${k})`}>
-          <Drawing project={project} scale={k} editing={editing} furnished={!!furnishing} />
-          {furnishing ? (
+          <Drawing project={project} scale={k} editing={editing} furnished={!!furnishing || !!routing} />
+          {routing ? (
+            <RouteLayer
+              routing={routing}
+              items={project.furniture}
+              scale={k}
+              press={(e, node) => down(e, undefined, undefined, node)}
+            />
+          ) : furnishing ? (
             <Symbols
               items={project.furniture}
               chosen={furnishing.chosen}

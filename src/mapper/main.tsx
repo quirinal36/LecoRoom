@@ -19,6 +19,7 @@ import {
   PencilRuler,
   Redo2,
   RotateCw,
+  Route,
   ScanEye,
   Armchair,
   Undo2,
@@ -33,6 +34,7 @@ import { translate, names, position, type Target } from './architecture'
 import { editCamera, files, ids, nextPending, parseProject, pdf, serialize, type Id } from './project'
 import './mapper.css'
 import FurnitureEditor from './FurnitureEditor'
+import RouteEditor from './RouteEditor'
 
 const views = [
   ['plan', '평면도', MapIcon],
@@ -120,6 +122,7 @@ function App() {
   const [view, setView] = useState<View>('plan')
   const [walking, setWalking] = useState(false)
   const [furnishing, setFurnishing] = useState(false)
+  const [routing, setRouting] = useState(false)
   const [hand, setHand] = useState(false)
   const [editing, setEditing] = useState(
     () => project.showPartitions && project.cameras.every((c) => c.confirmed),
@@ -186,6 +189,7 @@ function App() {
     function key(e: KeyboardEvent) {
       if (
         furnishing ||
+        routing ||
         (walking && !modal) ||
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLSelectElement ||
@@ -234,6 +238,7 @@ function App() {
   })
   if (furnishing)
     return <FurnitureEditor editor={editor} close={() => setFurnishing(false)} download={download} />
+  if (routing) return <RouteEditor editor={editor} close={() => setRouting(false)} download={download} />
   return (
     <main>
       <header>
@@ -248,6 +253,10 @@ function App() {
           <button onClick={() => setFurnishing(true)}>
             <Armchair />
             집기 배치
+          </button>
+          <button onClick={() => setRouting(true)}>
+            <Route />
+            투어 동선
           </button>
         </nav>
         <div className="actions row">

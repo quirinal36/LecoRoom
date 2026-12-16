@@ -2,9 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { item } from '../src/mapper/furniture'
 import { walkArea, walkClear, walkObstacles } from '../src/mapper/navigation'
-import { initial, publicTour, tourSchema, type TourData } from '../src/mapper/project'
+import {
+  initial,
+  parseProject,
+  publicTour,
+  serialize,
+  tourSchema,
+  type TourData,
+} from '../src/mapper/project'
 import { doorway, type Point } from '../src/mapper/room'
-import { planRoute } from '../src/tour/route'
+import { blockedSegments, defaultRoute, planRoute, routeThrough } from '../src/tour/route'
 
 function verify(data: TourData) {
   const original = JSON.stringify(data)
@@ -69,4 +76,77 @@ test('a blocked B doorway disables autoplay instead of walking through the obstr
   const d = doorway(data.layout, data.doors, 'room2')
   data.furniture.push({ ...item('shelf', 'wall', d.centerX, d.centerY), depth: 1.2 })
   assert.equal(planRoute(data), null)
+})
+
+function walkThrough(data: TourData) {
+  const obstacles = walkObstacles(data)
+  const route = planRoute(data, obstacles)!
+  const zones: string[] = []
+  let last = route.sample(0)
+  for (let i = 0; i <= Math.ceil(route.duration * 60); i++) {
+    const pose = route.sample(i / 60)
+    assert.ok(walkClear(pose, obstacles), 'collision at ' + i)
+    assert.ok(Math.hypot(pose.x - last.x, pose.y - last.y) <= 1.41 / 60, 'position jump at ' + i)
+    assert.ok(Math.abs(((pose.heading - last.heading + 540) % 360) - 180) < 3, 'abrupt turn at ' + i)
+    const area = walkArea(data.layout, pose)
+    if (zones.at(-1) !== area) zones.push(area)
+    last = pose
+  }
+  assert.deepEqual(route.sample(route.duration + 60), last)
+  return { route, zones, last }
+}
+test('the editor starts from a drawn copy of the automatic walk', () => {
+  const data = publicTour(initial)
+  const points = defaultRoute(data)!
+  assert.ok(points.length >= 8 && points.length <= 20)
+  assert.ok(blockedSegments(points, walkObstacles(data)).every((b) => !b))
+  const drawn = tourSchema.parse({ ...data, route: points })
+  const { route, zones, last } = walkThrough(drawn)
+  assert.deepEqual(zones, ['로비', '방 3', '로비', '방 2'])
+  assert.ok(Math.abs(route.duration - planRoute(data)!.duration) < 6)
+  assert.equal(Math.round(last.heading), points.at(-1)!.look)
+  assert.equal(last.pitch, -6)
+})
+test('a drawn route is followed, with a stop that looks around and waits', () => {
+  const data = publicTour(initial)
+  const start = defaultRoute(data)![0]
+  const route = [
+    start,
+    { x: start.x + 1.2, y: start.y, look: 180, pause: 2 },
+    { x: start.x + 0.2, y: start.y + 0.9 },
+  ]
+  assert.ok(blockedSegments(route, walkObstacles(data)).every((b) => !b))
+  const drawn = tourSchema.parse({ ...data, route })
+  const { last, zones, route: walk } = walkThrough(drawn)
+  assert.deepEqual(zones, ['로비'])
+  assert.ok(Math.hypot(last.x - route[2].x, last.y - route[2].y) < 1e-9)
+  let held = 0
+  for (let t = 0; t < walk.duration; t += 0.05) {
+    const p = walk.sample(t)
+    if (Math.abs(p.heading - 180) < 1e-6 && p.pitch === -6) held += 0.05
+  }
+  assert.ok(held > 1.9 && held < 2.2)
+  assert.ok(walk.duration < 12)
+})
+test('a drawn route through a wall is not walked. Visitors get the automatic walk', () => {
+  const data = publicTour(initial)
+  const points = defaultRoute(data)!
+  const through = [points[0], { x: 10, y: 8 }]
+  assert.deepEqual(blockedSegments(through, walkObstacles(data)), [true])
+  assert.equal(routeThrough(through, data), null)
+  const fallback = planRoute({ ...data, route: through })!
+  assert.equal(fallback.duration, planRoute(data)!.duration)
+  assert.equal(routeThrough([points[0]], data), null)
+})
+test('the drawn route is saved with the project and published with the tour', () => {
+  const route = defaultRoute(publicTour(initial))!
+  const project = parseProject(serialize({ ...initial, route }))
+  assert.deepEqual(project.route, route)
+  assert.deepEqual(publicTour(project).route, route)
+  assert.equal('route' in publicTour({ ...initial, route: route.slice(0, 1) }), false)
+  assert.equal('route' in publicTour(initial), false)
+  assert.equal(
+    tourSchema.safeParse({ ...publicTour(initial), route: [{ x: -1, y: 2 }, route[0]] }).success,
+    false,
+  )
 })

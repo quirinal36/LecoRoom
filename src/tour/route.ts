@@ -1,5 +1,5 @@
-import type { Camera, TourData } from '../mapper/project'
-import { clamp, depth, doorway, eastAt, type Point } from '../mapper/room'
+import type { Camera, TourData, Waypoint } from '../mapper/project'
+import { clamp, depth, doorway, eastAt, round, type Point } from '../mapper/room'
 import { walkArea, walkClear, walkObstacles, walkStart } from '../mapper/navigation'
 import { entry, type Area } from './space'
 
@@ -120,7 +120,8 @@ function track(points: Point[], source: Camera) {
   return { duration, sample }
 }
 
-export function planRoute(data: TourData, obstacles: Obstacles = walkObstacles(data)) {
+// The corners of the automatic walk: lobby, into A, back out and into B.
+function legs(data: TourData, obstacles: Obstacles) {
   const { layout: l, doors } = data
   const door = (id: 'entry' | 'room2' | 'room3') => {
     const d = doorway(l, doors, id)
@@ -167,6 +168,119 @@ export function planRoute(data: TourData, obstacles: Obstacles = walkObstacles(d
     1.5,
   )
   if (!lobby || !insideA || !hall || !insideB) return null
+  return { start, clear, b, lobby, insideA, hall, insideB }
+}
+
+// Where the route editor starts from. The walk turns around at the far end
+// of A, then stops in B facing its door.
+export function defaultRoute(data: TourData, obstacles: Obstacles = walkObstacles(data)): Waypoint[] | null {
+  const found = legs(data, obstacles)
+  if (!found) return null
+  const { lobby, insideA, hall, insideB, b } = found
+  const back = insideA.slice(0, -1).reverse()
+  const points: Waypoint[] = [
+    ...lobby,
+    ...insideA.slice(1),
+    ...back,
+    ...hall.slice(1),
+    ...insideB.slice(1),
+  ].map((p) => ({ x: round(p.x), y: round(p.y) }))
+  const last = points.at(-1)!
+  last.look = Math.round(bearing(last, b)) % 360
+  return points
+}
+
+export function blockedSegments(points: Point[], obstacles: Obstacles) {
+  const clear = (p: Point) => walkClear(p, obstacles, 0.021)
+  return points.slice(1).map((p, i) => !clear(points[i]) || !clear(p) || !segment(points[i], p, clear))
+}
+
+// Signed shortest turn. An about-face goes clockwise.
+function delta(from: number, to: number) {
+  const d = ((to - from + 540) % 360) - 180
+  return d < -179.5 ? d + 360 : d
+}
+
+// A walk through hand-placed points. Stops and near reversals split it into
+// separate walks joined by a turn on the spot.
+export function routeThrough(
+  waypoints: Waypoint[],
+  data: TourData,
+  obstacles: Obstacles = walkObstacles(data),
+) {
+  const points: Waypoint[] = []
+  for (const p of waypoints) {
+    const kept = points.at(-1)
+    if (kept && distance(kept, p) < 0.1) points[points.length - 1] = { ...kept, ...p, x: kept.x, y: kept.y }
+    else points.push(p)
+  }
+  if (points.length < 2 || blockedSegments(points, obstacles).some(Boolean)) return null
+  const clear = (p: Point) => walkClear(p, obstacles, 0.021)
+  const source = entry(data.layout, '로비')
+  const walks: (ReturnType<typeof track> & { stop: Waypoint })[] = []
+  let leg: Point[] = [points[0]]
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i],
+      next = points[i + 1]
+    leg.push(p)
+    const sharp = next && Math.abs(delta(bearing(points[i - 1], p), bearing(p, next))) > 150
+    if (!next || p.look !== undefined || sharp) {
+      walks.push({ ...track(roundCorners(leg, clear), source), stop: p })
+      leg = [p]
+    }
+  }
+  const parts: { duration: number; sample: (t: number) => Camera }[] = []
+  let pose = walks[0].sample(0)
+  function turnTo(heading: number, pitch: number) {
+    const from = pose,
+      angle = delta(from.heading, heading)
+    if (Math.abs(angle) < 1 && from.pitch === pitch) return
+    const duration = Math.max(0.6, Math.abs(angle) / 70)
+    const at = (u: number) => ({
+      ...from,
+      heading: (from.heading + angle * u + 360) % 360,
+      pitch: from.pitch + (pitch - from.pitch) * u,
+    })
+    parts.push({ duration, sample: (t) => at(smooth(clamp(t / duration, 0, 1))) })
+    pose = at(1)
+  }
+  walks.forEach((walk, i) => {
+    parts.push(walk)
+    pose = walk.sample(walk.duration)
+    const next = walks[i + 1]
+    const { look, pause = 1 } = walk.stop
+    if (look !== undefined) {
+      turnTo(look, -6)
+      const held = pose
+      if (next && pause) parts.push({ duration: pause, sample: () => held })
+    }
+    if (next) turnTo(next.sample(0).heading, -9)
+  })
+  const final = pose
+  const duration = parts.reduce((sum, p) => sum + p.duration, 0)
+  return {
+    duration,
+    sample(time: number) {
+      let t = Math.max(0, time)
+      for (const part of parts) {
+        if (t < part.duration) return part.sample(t)
+        t -= part.duration
+      }
+      return final
+    },
+  }
+}
+
+// A drawn route that no longer fits the room falls back to the automatic walk.
+export function planRoute(data: TourData, obstacles: Obstacles = walkObstacles(data)) {
+  return (data.route && routeThrough(data.route, data, obstacles)) || automatic(data, obstacles)
+}
+
+function automatic(data: TourData, obstacles: Obstacles) {
+  const found = legs(data, obstacles)
+  if (!found) return null
+  const { start, clear, b, lobby, insideA, hall, insideB } = found
+  const l = data.layout
   const outbound = track(roundCorners([...lobby, ...insideA.slice(1)], clear), start)
   const inbound = track(
     roundCorners([...insideA].reverse().concat(hall.slice(1), insideB.slice(1)), clear),

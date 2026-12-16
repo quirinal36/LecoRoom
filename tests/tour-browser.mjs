@@ -70,6 +70,56 @@ try {
   await click('3D 전체')
   assert.match(await el('.vt-panel').innerText(), /PC 14대/)
   await click('투어 닫기')
+  // The tour route is drawn on the plan, saved with the project and exported with the tour.
+  await click('편집 완료')
+  await click('투어 동선')
+  const drag = async (selector, dx, dy, alt) => {
+    const box = await el(selector).boundingBox()
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2
+    if (alt) await p.keyboard.down('Alt')
+    await p.mouse.move(x, y)
+    await p.mouse.down()
+    await p.mouse.move(x + dx, y + dy, { steps: 5 })
+    await p.mouse.up()
+    if (alt) await p.keyboard.up('Alt')
+  }
+  await el('[data-stack="3·9"]').waitFor()
+  assert.equal((await store()).route, undefined)
+  const stops = await el('[data-waypoint]').count()
+  await drag('[data-stack="2"]', -20, 12)
+  const drawn = (await store()).route
+  assert.ok(drawn.length > stops && drawn[1].x < 2)
+  await drag('[data-stack="3·9"]', -14, 0, true)
+  assert.deepEqual((await store()).route[2], drawn[2])
+  assert.ok((await store()).route[8].x < drawn[8].x)
+  await click('실행 취소')
+  await drag('[data-insert="1"]', -25, 20)
+  assert.equal((await store()).route.length, drawn.length + 1)
+  assert.match(await el('.re-summary').innerText(), /지점 14개/)
+  await p.mouse.click(300, 620)
+  assert.match(await el('.re-summary').innerText(), /막힌 구간 1곳/)
+  assert.equal(await el('[data-blocked]').count(), 1)
+  assert.equal(await p.getByRole('button', { name: '평면도에서 재생' }).isDisabled(), true)
+  await p.keyboard.press('Delete')
+  await p.getByLabel('지점 목록').selectOption('6')
+  await p.getByLabel('이 지점에서 멈춰 둘러보기').check()
+  await p.getByLabel('바라볼 방향').fill('200')
+  await p.keyboard.press('Enter')
+  assert.equal((await store()).route[6].look, 200)
+  await click('평면도에서 재생')
+  await p.waitForFunction(() => !document.querySelector('.re-play span').textContent.startsWith('0:00'))
+  await click('일시정지')
+  await snap('route')
+  const routed = p.waitForEvent('download')
+  await click('공개용 내보내기')
+  const published = tourSchema.parse(JSON.parse(await readFile(await (await routed).path(), 'utf8')))
+  assert.deepEqual(published.route, (await store()).route)
+  await click('방문자 미리보기')
+  await el('.vt-guide').waitFor()
+  await click('투어 닫기')
+  await click('기본 동선으로 되돌리기')
+  assert.equal((await store()).route, undefined)
   // Earlier local image requests belong to the private editor.
   requests.length = 0
   const standalone = await readFile('output/301-tour.html', 'utf8')
@@ -220,7 +270,7 @@ try {
   }
   assert.deepEqual(issues, [])
   console.log(
-    'PASS group editing, private export, WebGL picking, seat view, walk controls, mobile and WebGL fallback' +
+    'PASS group editing, route drawing, private export, WebGL picking, seat view, walk controls, mobile and WebGL fallback' +
       (process.argv.includes('--booking') ? ', booking return and admin preview' : ''),
   )
 } finally {

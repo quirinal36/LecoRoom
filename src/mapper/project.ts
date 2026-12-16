@@ -85,12 +85,25 @@ const doorSchema = z.object({
   room2: placement,
   room3: placement,
 })
+// A hand-drawn guided walk. A point with `look` is a stop: the visitor turns
+// to that heading and stays for `pause` seconds before walking on.
+const waypointSchema = z
+  .object({
+    x: z.number().min(0).max(topWidth),
+    y: z.number().min(0).max(depth),
+    look: z.number().min(0).lt(360).optional(),
+    pause: z.number().min(0).max(20).optional(),
+  })
+  .refine(inside)
+export type Waypoint = z.infer<typeof waypointSchema>
+export const maxWaypoints = 60
 const space = z.object({
   room: z.literal('301'),
   layout: layoutSchema,
   doors: doorSchema,
   showPartitions: z.boolean(),
   furniture: furnitureSchema,
+  route: z.array(waypointSchema).max(maxWaypoints).optional(),
 })
 export const tourSchema = space
   .extend({ format: z.literal('301-tour-v1') })
@@ -105,7 +118,7 @@ const projectSchema = space
   })
   .refine((p) => validDoors(p.layout, p.doors))
 export type Project = z.infer<typeof projectSchema>
-export function publicTour({ room, layout, doors, furniture }: Project): TourData {
+export function publicTour({ room, layout, doors, furniture, route }: Project): TourData {
   return {
     format: '301-tour-v1',
     room,
@@ -113,6 +126,7 @@ export function publicTour({ room, layout, doors, furniture }: Project): TourDat
     doors,
     showPartitions: true,
     furniture: furniture.filter((f) => f.visible),
+    ...(route && route.length > 1 ? { route } : {}),
   }
 }
 export const initial: Project = projectSchema.parse({

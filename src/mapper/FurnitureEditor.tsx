@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import Plan from './Plan'
 import { kinds, types, fits, item, station, transform, maxItems, type Fixture, type Kind } from './furniture'
-import { publicTour, tourSchema } from './project'
+import { publicTour, tourSchema, type TourData } from './project'
 import { round } from './room'
 import { walkArea } from './navigation'
 import type { Editor } from './useProject'
@@ -34,7 +34,7 @@ const dimensions = [
   ['height', '높이'],
   ['angle', '회전'],
 ] as const
-function Measure({
+export function Measure({
   label,
   value,
   degree,
@@ -87,6 +87,17 @@ async function thumbnail(file: File) {
   const url = canvas.toDataURL('image/webp', 0.78)
   if (url.length > 200000) throw Error()
   return url
+}
+
+// Returns false when the public file would not be accepted by the booking site.
+export function downloadTour(data: TourData) {
+  if (!tourSchema.safeParse(data).success) return false
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
+  a.download = '301-tour.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  return true
 }
 
 export default function FurnitureEditor({
@@ -207,15 +218,7 @@ export default function FurnitureEditor({
     }
   }
   function exportTour() {
-    if (!tourSchema.safeParse(data).success) {
-      warn('공개 파일은 1.5MB까지 가능합니다. 소개 사진을 줄여 주세요.')
-      return
-    }
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
-    a.download = '301-tour.json'
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    if (!downloadTour(data)) warn('공개 파일은 1.5MB까지 가능합니다. 소개 사진을 줄여 주세요.')
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
