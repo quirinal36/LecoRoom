@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>301호 · 레코가 깨어나는 순간</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#040910;color:#f0fbff;font:15px system-ui,"Malgun Gothic",sans-serif;min-height:100svh;display:grid;place-content:center}
+main{width:min(1100px,96vw)}
+section{position:relative;isolation:isolate;overflow:hidden;border:1px solid #1a3340;border-radius:16px;background:radial-gradient(ellipse at 50% 48%,#092538 0%,#041320 47%,#020912 80%);height:min(74svh,670px);min-height:420px}
+canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;mask-image:linear-gradient(transparent,#000 11% 80%,transparent 91%)}
+header,footer{position:absolute;inset:26px 30px auto;display:flex;align-items:center;justify-content:space-between}
+header,small,time{font:12px/1.4 Consolas,"SFMono-Regular",monospace;letter-spacing:.14em;color:#94bbcb}
+header b{font-weight:600;letter-spacing:.21em;color:#d3f8ff}
+header b:before{content:"";background:#69efff;display:inline-block;width:6px;height:6px;border-radius:50%;box-shadow:0 0 12px #51dfff;margin:0 12px 2px 0}
+footer{inset:auto 0 5.2%;flex-direction:column;gap:8px;text-align:center}
+small{color:#7ee8fa;font-size:11px;letter-spacing:.24em}
+strong{font-size:clamp(17px,2vw,22px);font-weight:550;letter-spacing:-.04em}
+.controls{display:flex;align-items:center;gap:18px;padding:20px 8px 10px}
+button,input{cursor:pointer;font:inherit;accent-color:#81eafc;color:#9db5c3}
+button{border:0;background:none;min-height:40px}
+button:hover,button:focus-visible{color:white}
+:focus-visible{outline:2px solid #96f4ff;outline-offset:3px}
+#play{border:1px solid #2a4657;border-radius:30px;min-width:114px;padding:0 12px;font-size:14px;color:#d6f6ff;background:#0b1926}
+#play:hover{background:#11293c}
+input{flex:1;min-width:0;margin:0;height:30px}
+time{font-size:13px;letter-spacing:.03em;color:#adc5d3}
+nav{display:grid;grid-template-columns:repeat(4,1fr);margin:0 8px 8px;gap:8px}
+nav button{border-top:2px solid #1e3240;padding:14px 4px;font-size:14px;text-align:left;letter-spacing:-.025em}
+button[aria-pressed=true]{border-color:#75e9ff;color:#98edff}
+nav span{margin-right:12px;font:12px Consolas,monospace}
+@media(max-width:640px){
+ main{width:96vw}section{min-height:330px;height:min(62svh,108vw)}header{inset:16px 16px auto;font-size:10px}footer{gap:5px;bottom:6%}
+ .controls{gap:10px;padding:12px 3px}#play{min-width:92px;font-size:13px;padding:0 4px}time{font-size:11px}
+ nav{margin:0 3px}nav button{font-size:13px}nav span{display:block;margin-bottom:6px}
+}
+</style>
+<main>
+ <section aria-label="301호 로딩 모션 시안">
+  <header><b>LECO</b><span>ROOM &nbsp;301</span></header>
+  <canvas aria-hidden="true"></canvas>
+  <footer role="status"><small>01 / 04</small><strong>예약 일정을 확인하고 있어요</strong></footer>
+ </section>
+ <div class="controls">
+  <button id="play">Ⅱ　일시 정지</button>
+  <input type="range" min="0" max="1000" step="1" value="0" aria-label="시안 재생 위치">
+  <time>0.0 / 6.0 s</time>
+ </div>
+ <nav aria-label="단계별로 살펴보기">
+  <button><span>01</span>첫 신호</button><button><span>02</span>공간 조립</button>
+  <button><span>03</span>좌석 연결</button><button><span>04</span>레코 인사</button>
+ </nav>
+</main>
+<script>
+'use strict'
+// Self-contained study. These are only coordinates from the 301 layout, in metres.
+const walls=[[0,0,13.6,0,0],[0,0,0,.26,0],[0,1.26,0,9.3,0],[0,9.3,2.7,9.3,0],[2.7,9.3,9,9.3,1],[9,9.3,12.3,9.3,0],[13.6,0,12.3,9.3,1],[4.55,0,4.55,4.32,2],[4.56,5.6,4.56,9.3,2],[5.92,4.32,5.92,4.43,2],[5.92,5.38,5.92,8.28,2],[4.55,4.32,4.68,4.32,2],[5.63,4.32,5.92,4.32,2],[5.92,4.32,12.996,4.32,2],[0,5.6,3.49,5.6,3],[4.44,5.6,5.92,5.6,2],[2.41,2.15,2.41,3.95,3],[2.41,2.15,3.47,2.15,3],[2.41,3.95,4.55,3.95,3]]
+const seats=[[5.74,.94,1],[7.63,.48],[8.57,.48],[9.51,.48],[10.45,.48],[11.39,.48],[7.82,1.86],[8.76,1.86],[9.7,1.86],[10.64,1.86],[7.87,3.84,2],[8.85,3.86,2],[9.84,3.87,2],[10.84,3.86,2],[11.82,3.87,2],[8.07,4.78],[9.02,4.78],[9.97,4.78],[10.92,4.78],[11.87,4.78],[9.03,6.57],[9.98,6.57],[7.46,8.39,1],[8.64,8.82,2],[9.57,8.82,2],[10.5,8.82,2],[11.43,8.82,2]]
+const $=s=>document.querySelector(s), canvas=$('canvas'), c=canvas.getContext('2d')
+const {cos,sin,PI,hypot,abs,min,max}=Math, tau=PI*2
+const clamp=x=>max(0,min(1,x)), mix=(a,b,t)=>a+(b-a)*t
+function rise(t,a,b){const s=clamp((t-a)/(b-a));return s*s*(3-2*s)}
+const ice='#a0faff',blue='#3eaeff',cyan='#2bdcff',gold='#ffb15c',white='#eefeff'
+function path(points,color,a=1,w=1,fill=false){
+ if(a<=0)return
+ c.globalAlpha=clamp(a);c.beginPath()
+ for(const p of points)c.lineTo(p[0],p[1])
+ if(fill){c.fillStyle=color;c.fill()}else{c.lineWidth=w;c.strokeStyle=color;c.stroke()}
+}
+function dot([x,y],sz,color,a=1){
+ c.fillStyle=color;c.globalAlpha=clamp(a);c.fillRect(x-sz/2,y-sz/2,sz,sz)
+}
+function glow([x,y],r,color,a){
+ if(r<=0||a<=0)return
+ let g=c.createRadialGradient(x,y,0,x,y,r)
+ g.addColorStop(0,color);g.addColorStop(.26,color+'56');g.addColorStop(1,color+'00')
+ c.globalAlpha=clamp(a);c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)
+}
+function arc(x,y,r,flat,start,end,color,a,w=1,tilt=0){
+ if(end<=start||a<=0)return
+ c.beginPath();c.ellipse(x,y,r,flat*r,tilt,start,end)
+ c.globalAlpha=clamp(a);c.strokeStyle=color;c.lineWidth=w;c.stroke()
+}
+function draw(t){
+ const narrow=clamp((1.55-canvas.width/canvas.height)*1.5)
+ const scale=min(canvas.width/(1040-110*narrow),canvas.height/604)
+ c.setTransform(scale,0,0,scale,canvas.width/2,canvas.height*.465)
+ const X=canvas.width/scale/2,Y=canvas.height/scale
+ c.clearRect(-X,-Y,2*X,Y*2)
+ c.globalCompositeOperation='lighter'
+ const open=rise(t,.11,.39), focus=rise(t,.72,.97), finish=rise(t,.91,.99)
+ const angle=-.85+.37*open+.12*focus,cs=cos(angle),sn=sin(angle)
+ const unit=60-9*open+14*focus, flat=.48-.045*open-.10*focus
+ const side=open*(1-focus)
+ function proj(x,y,z=0){
+   const dx=x-1.56-4.95*side,dy=y-2.9-1.74*side
+   return [(dx*cs-dy*sn)*unit,(dx*sn+dy*cs)*flat*unit+(1.6+.6*focus-z)*unit*Math.sqrt(1-flat*flat)-side*31]
+ }
+ const base=proj(1.56,2.9), center=proj(1.56,2.9,1.6+.6*focus)
+ const alpha=1-.8*focus
+ for(let i=-22;i<=22;i++){
+   const a=(i%5?.046:.115)*(.52+.48*side)
+   path([proj(i,-19),proj(i,29)],blue,a)
+   path([proj(-17,i),proj(29,i)],blue,a)
+ }
+ for(let i=-7;i<12;i++)for(let j=-5;j<9;j++){
+   const p=proj(i*2,j*2),q=sin(i*16+j*119)
+   dot(p,q>.55?2.6:1.6,ice,(.23+.13*q)*(.42+.58*side))
+ }
+ for(let i=0;i<3;i++){
+   const r=unit*(1.6+i*.44+open*.7)
+   arc(...base,r,flat,0,tau,cyan,.48-i*.105,1)
+   arc(...base,r,flat,-t*6+i*2,-t*6+i*2+1.2,white,.78,1.7)
+ }
+ glow(base,130,blue,.32)
+ // Extrude a cutaway drawing. The near walls are lowered to expose the seats.
+ if(t>.12){
+   const floor=[[0,0],[13.6,0],[12.3,9.3],[0,9.3],[0,0]]
+   path(floor.map(p=>proj(...p)),blue,.051*open*alpha,0,true)
+   for(let i=1;i<=3;i++)path(floor.map(p=>proj(...p,-.088*i)),blue,.26*open*alpha/i,1.5)
+   walls.forEach(([x,y,u,v,k],i)=>{
+     const s=.12+min(.14,i*.008), f=rise(t,s,s+.116), h=rise(t,s+.065,s+.205)
+     if(!f)return
+     const m=mix(x,u,f),n=mix(y,v,f),z=h*(x===0&&u===0||y===9.3?.56:k===2?1.68:2.55)
+     const a=proj(x,y),b=proj(m,n),d=proj(x,y,z),e=proj(m,n,z)
+     const tint=k%2?cyan:blue,brt=alpha*(.6+.4*h)
+     path([a,b,e,d],tint,(k%2?.074:.115)*brt,0,true)
+     path([a,b],cyan,.24*brt,5)
+     path([a,b],white,.84*brt,1.2)
+     path([a,d,e,b],tint,.82*brt,1.25)
+     path([d,e],ice,.85*brt,1.2)
+     if(h>0){
+       path([proj(x,y,z*.94),proj(m,n,z*.94)],ice,.34*brt,.7)
+       const steps=Math.ceil(hypot(x-m,y-n)/(k%2?.85:.28))
+       for(let j=0;j<=steps;j++){
+         let px=mix(x,m,j/steps),py=mix(y,n,j/steps)
+         path([proj(px,py,0),proj(px,py,z)],tint,(k%2?.36:.12)*brt,.75)
+       }
+     }
+     for(const p of [a,d,e])dot(p,3,ice,brt)
+     if(h<1){glow(e,16,cyan,f);dot(e,4,white,f)}
+   })
+   // Each newly connected desk sends a short pulse back to reception.
+   seats.forEach(([x,y,rot=0],i)=>{
+     const s=.39+.29*i/26, up=rise(t,s,s+.07)
+     if(!up)return
+     const sign=rot===2?-1:1
+     const local=(a,b,z=0)=>rot===1?proj(x-b,y+a,z*up):proj(x+a*sign,y+b*sign,z*up)
+     const w=rot===1?.78:.44
+     const desk=[local(-w,-.34,.74),local(w,-.34,.74),local(w,.34,.74),local(-w,.34,.74)]
+     const a=alpha*up, tint=i<15?ice:'#6ac2ff'
+     path(desk,tint,.135*a,0,true)
+     path([...desk,desk[0]],tint,.76*a,1)
+     for(const off of [-w+.045,w-.045]){
+       path([local(off,-.29,.72),local(off,-.29),local(off,.3),local(off,.3,.72)],blue,.52*a,.88)
+     }
+     const monitor=[local(-.28,-.19,.93),local(.28,-.19,.93),local(.28,-.19,1.26),local(-.28,-.19,1.26)]
+     path(monitor,cyan,.28*a,0,true)
+     path([...monitor,monitor[0]],ice,.89*a,1)
+     path([local(0,-.19,.74),local(0,-.19,.93)],white,.87*a,2)
+     const pulse=clamp((t-s-.045)/.185),p=local(0,-.19,1.25)
+     glow(p,25,cyan,a*(1-pulse))
+     if(pulse>0&&pulse<1){
+       const trail=[]
+       for(let j=0;j<=12;j++){
+         const v=max(0,pulse-.012*(12-j))
+         trail.push(proj(mix(x,1.56,v),mix(y,2.9,v),1.23+.37*v+sin(PI*v)*(1.22+(i%4)*.36)))
+       }
+       const q=trail[12],b=sin(PI*pulse)
+       path(trail,gold,.72*b,1.18);dot(q,3.5,white,b);glow(q,12,gold,b)
+     }
+   })
+   for(const [x,y,r] of [[12.95,1.3,'A'],[12.2,7,'B']]){
+     const a=rise(t,.33,.41)*(1-rise(t,.72,.79))
+     const p=proj(x,y,1.43),lx=r==='A'?346:415,ly=p[1]-48
+     path([p,[p[0]+48,ly],[lx+35,ly]],ice,.62*a,1)
+     dot(p,4,white,a)
+     c.globalAlpha=a;c.textAlign='center';c.font='600 '+(15+8*narrow)+'px Consolas, monospace';c.fillStyle=ice
+     c.fillText(r+' / '+(r==='A'?'15':'12'),lx,ly-9)
+   }
+ }
+ // Local point cloud, orbit tracks and the 27 distinct segments of the outer dial.
+ const born=rise(t,0,.14),wake=rise(t,.66,.95)
+ const radius=(.33+.67*born)*(89-47*open+82*wake+19*focus)*(1+.045*sin(PI*finish))*(1+narrow*(.52-.46*side))
+ const [x,y]=center,R=radius
+ const pulse=.5+.5*cos(t*32)
+ path([base,center],cyan,.26,1.3)
+ for(let i=0;i<3;i++){
+   const f=(t*3+i/3)%1
+   arc(...base,unit*(1.7+f*1.8),flat,0,tau,ice,.21*(1-f),1)
+ }
+ c.globalCompositeOperation='source-over'
+ const shade=c.createRadialGradient(x,y,0,x,y,1.42*R)
+ shade.addColorStop(0,'#040c18');shade.addColorStop(.53,'#06101ee9');shade.addColorStop(1,'#05122100')
+ c.globalAlpha=1;c.fillStyle=shade;c.fillRect(x-1.5*R,y-1.5*R,3*R,3*R)
+ c.globalCompositeOperation='lighter'
+ glow(center,R*1.97,blue,.22)
+ glow(center,R*.91,gold,.2+.13*pulse)
+ for(let i=0;i<7;i++){
+   const f=rise(t,i*.012,i*.012+.116)
+   const angle=t*(i%2===0?1.5:-1.4)+i*1.73
+   const r=R*(.5+i*.098)+18*(1-f)
+   arc(x,y,r,1,angle,angle+tau*f,blue,.18+.04*(i%3),.85)
+   for(let j=0;j<5;j++){
+     const a=angle+j*tau/5
+     arc(x,y,r,1,a,a+f*(.09+.45*((i+2*j)%4)/3),i%3?ice:gold,.45+i*.04,i===5?2.5:1)
+   }
+ }
+ // Latitude bands have real front and back depth, with staggered points on each.
+ for(let i=-9;i<=9;i++){
+   const h=i/10,size=Math.sqrt(1-h*h),f=rise(t,.012*abs(i),.12+.012*abs(i))
+   const count=Math.round(60*size),angle=t*(i%2?-1:1)*1.74+i*13.26
+   const radius=(.47+.29*open+.14*wake)*R
+   for(let j=0;j<count*f;j++){
+      const a=angle+j*tau/count
+      const dx=size*cos(a),dz=size*sin(a),dy=h*.93-.37*dz
+      if(dx*dx+dy*dy<.26)continue
+      const b=(.55+dz*.43)*(.72+.28*sin(i*12+j*81+t*18))
+      dot([x+radius*dx,y+radius*dy],max(1,2.5*b),i%3?gold:ice,b)
+   }
+ }
+ for(let j=0;j<3;j++){
+   const a=-.42+j*.5+.21*sin(t*6+j)
+   const r=R*(1.1+.07*j), k=.25+.08*j
+   arc(x,y,r,k,0,tau,j?cyan:gold,.34,.9,a)
+   const b=3*t*PI+j*2
+   arc(x,y,r,k,b-.74,b,ice,.96,1.6,a)
+   const p=[x+r*(cos(a)*cos(b)-k*sin(a)*sin(b)),y+r*(sin(a)*cos(b)+k*cos(a)*sin(b))]
+   dot(p,3,white);glow(p,10,cyan,.75)
+ }
+ for(let i=0;i<27;i++){
+   const a=(i/27-.25)*tau, f=rise(t,.60+.29*i/26,.64+.29*i/26)
+   const r=R*1.17+(1-f)*13
+   arc(x,y,r,1,a+.016,a+tau/27-.016,ice,.13*born,1)
+   arc(x,y,r,1,a+.016,a+tau/27*f-.016,i%3?gold:white,.96,2.7)
+   arc(x,y,r*.94,1,a+.016,a+tau/27*f-.016,i%3?gold:cyan,.24,R*(i%3?.042:.077))
+   if(f>0&&f<1)glow([x+r*cos(a+.1),y+r*sin(a+.1)],15,gold,sin(PI*f))
+   for(let j=0;j<5;j++){
+     const b=a+tau*j/135, v=R*1.27
+     const p=l=>[x+(v+l)*cos(b),y+(v+l)*sin(b)]
+     path([p(0),p(j===0?6:2)],ice,(.18+.6*f)*born,j===0?1.5:.9)
+   }
+ }
+ // The two brackets separate to reveal the lounge's slash.
+ const mark=rise(t,.885,.98),l=R*.285
+ glow(center,R*.58,gold,.7*(1-mark))
+ glow(center,R*.23,white,.85*(1-mark))
+ const beam=R*(.26+2.06*sin(PI*mark))
+ path([[x-beam,y],[x+beam,y]],gold,.46*(1-mark),1.2)
+ for(const sign of [-1,1]){
+   const d=l*sign*mark
+   path([[x+d*.53,y-l*.51],[x+d*1.03,y],[x+d*.53,y+l*.51]],white,mark,4.5)
+ }
+ path([[x+.18*l,y-.76*l],[x-.18*l,y+.76*l]],gold,mark,4.5)
+ arc(x,y,R*(1.1+.6*finish),1,0,tau,ice,.6*sin(PI*finish),1.7)
+ c.globalAlpha=1
+}
+// Playback is only for comparing the four stages. It never requests the tour.
+const play=$('#play'), slider=$('input'), buttons=[...document.querySelectorAll('nav button')]
+const notes=['예약 일정을 확인하고 있어요','301호의 공간을 그리고 있어요','실습실 좌석을 연결하고 있어요','레코가 깨어나고 있어요','안녕하세요, 레코예요.']
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const seconds=6
+let t=reduced.matches?1:0,active=!reduced.matches,last,frame,previous=-1
+function show(){
+  draw(t)
+  const stage=t<.15?0:t<.4?1:t<.71?2:t<.975?3:4
+  if(stage!==previous){
+    $('strong').textContent=notes[stage]
+    $('small').textContent=stage===4?'LECO  ONLINE':'0'+(stage+1)+'  /  04'
+    buttons.forEach((e,i)=>e.setAttribute('aria-pressed',String(i===min(stage,3))))
+    previous=stage
+  }
+  slider.value=Math.round(1000*t)
+  $('time').textContent=(seconds*t).toFixed(1)+' / '+seconds.toFixed(1)+' s'
+}
+function tick(now){
+  if(!active||document.hidden)return
+ if(now-last>=1000/32){
+    t=min(1,t+(now-last)/(1000*seconds));last=now;show()
+  }
+  if(t>=1)run(false)
+  else frame=requestAnimationFrame(tick)
+}
+function run(on){
+  cancelAnimationFrame(frame);active=on
+  if(active&&t>=1)t=0
+  play.textContent=active?'Ⅱ　일시 정지':t>=1?'↻　다시 보기':'▷　재생'
+  last=performance.now()
+  if(active&&!document.hidden)frame=requestAnimationFrame(tick)
+}
+function seek(p){t=p;run(false);show()}
+function size(){
+  const d=min(1.6,devicePixelRatio,1560/canvas.clientWidth)
+  canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d)
+  show()
+}
+slider.oninput=()=>seek(+slider.value/1000)
+play.onclick=()=>run(!active)
+buttons.forEach((e,i)=>e.onclick=()=>seek([.119,.397,.705,1][i]))
+reduced.onchange=()=>{if(reduced.matches)seek(1)}
+document.onvisibilitychange=()=>run(active)
+window.onresize=size
+size();run(active)
+</script>
+</html>
