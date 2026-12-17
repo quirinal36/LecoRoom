@@ -3,6 +3,13 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Permissions-Policy: microphone=(), camera=(), geolocation=()
+# The tour alone (tour-embed.html), framed only by the Let's Coding sites listed here.
+/tour-embed
+  ! X-Frame-Options
+  Content-Security-Policy: frame-ancestors 'self' https://winter.letscoding.kr
+/tour-embed.html
+  ! X-Frame-Options
+  Content-Security-Policy: frame-ancestors 'self' https://winter.letscoding.kr
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 /fonts/*

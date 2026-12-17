@@ -93,9 +93,22 @@ type Props = {
   reserve?: (room?: Room) => void
   admin?: ReactNode
   estimated?: boolean
+  // In place of the booking button, for a tour shown on another site.
+  action?: { label: string; run: () => void }
+  // The name at the top right when there is no close button.
+  brand?: string
 }
 
-export default function Tour({ data: given, close, reserve, admin, estimated = true, embedded }: Props) {
+export default function Tour({
+  data: given,
+  close,
+  reserve,
+  admin,
+  estimated = true,
+  embedded,
+  action,
+  brand = siteName,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const scene = useRef<ReturnType<typeof createScene> | null>(null)
@@ -323,7 +336,7 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
               <X />
             </button>
           ) : (
-            <span className="vt-standalone">{siteName}</span>
+            <span className="vt-standalone">{brand}</span>
           )}
         </div>
       )}
@@ -751,14 +764,24 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
             )}
             {admin}
           </div>
-          {reserve && (
+          {action ? (
             <div className="vt-footer">
-              <button onClick={() => reserve(open)}>
+              <button onClick={action.run}>
                 <CalendarDays />
-                {open ? open + '실 예약 일정 보기' : '예약 일정 보기'}
+                {action.label}
                 <ArrowRight />
               </button>
             </div>
+          ) : (
+            reserve && (
+              <div className="vt-footer">
+                <button onClick={() => reserve(open)}>
+                  <CalendarDays />
+                  {open ? open + '실 예약 일정 보기' : '예약 일정 보기'}
+                  <ArrowRight />
+                </button>
+              </div>
+            )
           )}
         </div>
       )}

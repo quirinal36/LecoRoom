@@ -5,6 +5,8 @@ export default defineConfig({
   build: {
     reportCompressedSize: false,
     rolldownOptions: {
+      // tour-embed.html: the tour alone, for other Let's Coding sites to frame.
+      input: { main: 'index.html', 'tour-embed': 'tour-embed.html' },
       // Keep the large, stable renderer modules cacheable across changes to
       // the tour UI. Both groups are reached only by the lazy tour entry.
       output: {
