@@ -230,8 +230,24 @@ app.post('/admin/blocks', async (c) => {
 })
 app.notFound((c) => c.json({ error: '요청 경로를 확인해 주세요.' }, 404))
 
+// The built scripts and pictures. One that is not there gets a 404, not the page: a visitor's page
+// from before a deploy asks for files the deploy removed, and the page itself instead of a script
+// would leave it blank without saying why.
+async function asset(req: Request, env: Env) {
+  const res = await env.ASSETS.fetch(req)
+  if (res.ok && res.headers.get('content-type')?.includes('text/html'))
+    return new Response('Not found', {
+      status: 404,
+      headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' },
+    })
+  return res
+}
+
 export default {
-  fetch: app.fetch,
+  fetch(req: Request, env: Env, ctx: ExecutionContext) {
+    if (new URL(req.url).pathname.startsWith('/assets/')) return asset(req, env)
+    return app.fetch(req, env, ctx)
+  },
   scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(scheduled(env, event.scheduledTime))
   },

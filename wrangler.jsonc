@@ -12,7 +12,8 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"],
+    // /assets/* too, so that a file a deploy removed is a 404 rather than the page.
+    "run_worker_first": ["/api/*", "/assets/*"],
   },
   "vars": {
     "SITE_URL": "https://room.letscoding.kr",

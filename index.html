@@ -10,6 +10,31 @@
     />
     <link rel="icon" type="image/svg+xml" href="/mark.svg" />
     <link rel="canonical" href="https://room.letscoding.kr/" />
+    <script>
+      // A page opened before a deploy asks for scripts the deploy removed. Load the new page
+      // instead of staying blank, but not again within a minute, so a lasting fault cannot loop.
+      ;(function () {
+        function reload() {
+          try {
+            var last = Number(sessionStorage.getItem('leco-reload')) || 0
+            if (Date.now() - last < 60000) return
+            sessionStorage.setItem('leco-reload', String(Date.now()))
+          } catch (e) {
+            return
+          }
+          location.reload()
+        }
+        addEventListener('vite:preloadError', reload)
+        addEventListener(
+          'error',
+          function (e) {
+            var t = e.target
+            if (t && t.tagName === 'SCRIPT' && t.type === 'module') reload()
+          },
+          true,
+        )
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
