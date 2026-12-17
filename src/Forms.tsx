@@ -1,5 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, CheckCircle2, Download, Mail, Printer } from 'lucide-react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowRight, CheckCircle2, Download, FileScan, LoaderCircle, Mail, Printer } from 'lucide-react'
 import { api, errorText } from './api'
 import { usesWidgets } from './payment'
 import {
@@ -20,6 +20,7 @@ import {
   type Quote,
   type Snapshot,
 } from './lib/booking'
+import { bizKeys, formatBusinessNo, validBusinessNo, type BizFields } from './lib/bizcert'
 
 const fields = [
   ['company', '사업자명', '기관명 또는 상호', 60],
@@ -285,8 +286,11 @@ export function CheckoutForm({
 }) {
   const [proof, setProof] = useState<Proof>(quote ? 'invoice' : 'card')
   const amount = totals(lines).total,
-    company = quote?.company
+    company = quote?.company,
+    invoiceReady = useRef(false)
   async function submit(data: FormData) {
+    if (proof === 'invoice' && !invoiceReady.current)
+      throw new Error('사업자등록증을 올려 세금계산서 받을 사업자 정보를 채워 주세요.')
     await reserve({
       items: plainItems(lines),
       amount,
@@ -346,23 +350,7 @@ export function CheckoutForm({
           </select>
         </label>
       </div>
-      {proof === 'invoice' && (
-        <>
-          <h3>세금계산서 신청</h3>
-          <p>{quote ? '견적서 정보를 불러왔습니다. ' : ''}발급 대상 확인 후 처리합니다.</p>
-          <CompanyFields buyer={company} />
-          <div className="formGrid">
-            <label>
-              대표자명
-              <input required name="ceo" maxLength={30} />
-            </label>
-            <label>
-              사업장 주소
-              <input required name="address" maxLength={130} />
-            </label>
-          </div>
-        </>
-      )}
+      {proof === 'invoice' && <InvoiceFields company={company} ready={invoiceReady} />}
       <p className="notice">
         {v.demo ? '테스트' : '토스페이먼츠'} 결제창에서 결제를 마치면 예약이 확정됩니다. 선택한 일정은 최대
         10분간 확보됩니다.
@@ -387,5 +375,174 @@ export function CheckoutForm({
         <p className="error">결제 서비스 설정을 준비 중입니다.</p>
       ) : null}
     </AsyncForm>
+  )
+}
+
+type Mark = 'read' | 'missing' | 'check'
+const bizLabels: Record<keyof BizFields, string> = {
+  company: '사업자명',
+  businessNo: '사업자등록번호',
+  ceo: '대표자명',
+  address: '사업장 주소',
+}
+const markText: Record<Mark, string> = { read: '자동 입력', missing: '읽지 못함', check: '확인 필요' }
+const contactFields = fields.filter(([id]) => !(bizKeys as readonly string[]).includes(id))
+
+// The business details are read from the certificate; the visitor only corrects what is wrong.
+function InvoiceFields({ company, ready }: { company?: Company; ready: { current: boolean } }) {
+  const [biz, setBiz] = useState<BizFields>({
+      company: company?.company ?? '',
+      businessNo: formatBusinessNo(company?.businessNo ?? ''),
+      ceo: '',
+      address: '',
+    }),
+    [marks, setMarks] = useState<Partial<Record<keyof BizFields, Mark>>>({}),
+    [shown, setShown] = useState(false),
+    [busy, setBusy] = useState(''),
+    [error, setError] = useState(''),
+    [note, setNote] = useState(''),
+    [file, setFile] = useState('')
+  ready.current = shown
+  async function scan(picked: File | undefined) {
+    if (!picked || busy) return
+    setError('')
+    if (picked.size > 15 * 1024 * 1024) return setError('15MB 이하의 파일을 올려 주세요.')
+    setBusy('파일을 여는 중…')
+    try {
+      const { scanCertificate } = await import('./ocr')
+      const read = await scanCertificate(picked, setBusy)
+      const next = { ...biz },
+        nextMarks: typeof marks = {}
+      for (const key of bizKeys) {
+        if (read[key]) {
+          next[key] = read[key]
+          nextMarks[key] = 'read'
+        } else nextMarks[key] = next[key] ? undefined : 'missing'
+      }
+      if (next.businessNo && !validBusinessNo(next.businessNo)) nextMarks.businessNo = 'check'
+      setNote(
+        company?.businessNo &&
+          read.businessNo &&
+          read.businessNo.replace(/\D/g, '') !== company.businessNo.replace(/\D/g, '')
+          ? '견적서의 사업자등록번호(' +
+              formatBusinessNo(company.businessNo) +
+              ')와 달라 사업자등록증 기준으로 채웠습니다.'
+          : '',
+      )
+      setBiz(next)
+      setMarks(nextMarks)
+      setFile(picked.name)
+      setShown(true)
+    } catch (err) {
+      setError(
+        err instanceof Error && err.name === 'ScanError'
+          ? err.message
+          : '파일을 읽지 못했습니다. 다시 시도해 주세요.',
+      )
+    } finally {
+      setBusy('')
+    }
+  }
+  const missing = bizKeys.filter((k) => marks[k] && marks[k] !== 'read')
+  return (
+    <>
+      <h3>세금계산서 신청</h3>
+      <label className={'certUpload' + (shown ? ' compact' : '')} aria-busy={!!busy}>
+        <input
+          type="file"
+          name="certificate"
+          accept="image/*,application/pdf,.pdf"
+          className="visuallyHidden"
+          disabled={!!busy}
+          onChange={(e) => {
+            void scan(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
+        {busy ? <LoaderCircle className="spin" /> : <FileScan />}
+        <span>
+          <b>{busy || (shown ? '다른 사업자등록증 올리기' : '사업자등록증 올리기')}</b>
+          <small>
+            {shown && file
+              ? file + '에서 읽었습니다.'
+              : '사진이나 PDF를 올리면 사업자명·등록번호·대표자·주소를 자동으로 채워요. 파일은 이 기기에서만 읽고 저장하지 않습니다.'}
+          </small>
+        </span>
+      </label>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {!shown && !busy && (
+        <button type="button" className="textButton" onClick={() => setShown(true)}>
+          파일 없이 직접 입력하기
+        </button>
+      )}
+      {shown && (
+        <>
+          {file && (
+            <p className="scanNote">
+              {missing.length
+                ? '표시한 칸을 확인해 주세요. 나머지는 틀린 곳만 고치면 됩니다.'
+                : '읽은 내용이 사업자등록증과 같은지 확인하고 틀린 곳만 고쳐 주세요.'}
+              {note && (
+                <>
+                  <br />
+                  {note}
+                </>
+              )}
+            </p>
+          )}
+          <div className="formGrid">
+            {bizKeys.map((key) => (
+              <label key={key} className={(key === 'address' ? 'wide ' : '') + (marks[key] ?? '')}>
+                <span className="fieldHead">
+                  {bizLabels[key]}
+                  {marks[key] && <em>{markText[marks[key]]}</em>}
+                </span>
+                <input
+                  required
+                  name={key}
+                  value={biz[key]}
+                  maxLength={key === 'address' ? 130 : key === 'company' ? 60 : key === 'ceo' ? 30 : 12}
+                  inputMode={key === 'businessNo' ? 'numeric' : undefined}
+                  placeholder={key === 'businessNo' ? '000-00-00000' : undefined}
+                  pattern={key === 'businessNo' ? '[0-9]{3}-?[0-9]{2}-?[0-9]{5}' : undefined}
+                  title={key === 'businessNo' ? '사업자등록번호 10자리를 입력해 주세요.' : undefined}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    setBiz((b) => ({ ...b, [key]: value }))
+                    setMarks((m) => ({ ...m, [key]: undefined }))
+                  }}
+                  onBlur={
+                    key === 'businessNo'
+                      ? () => setBiz((b) => ({ ...b, businessNo: formatBusinessNo(b.businessNo) }))
+                      : undefined
+                  }
+                />
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+      <h4 className="subHead">세금계산서 받을 담당자</h4>
+      <div className="formGrid">
+        {contactFields.map(([id, label, tip, max]) => (
+          <label key={id} className={id === 'email' ? 'wide' : ''}>
+            {label}
+            <input
+              required
+              name={id}
+              type={id === 'email' ? 'email' : id === 'phone' ? 'tel' : 'text'}
+              placeholder={tip}
+              maxLength={max}
+              defaultValue={company?.[id]}
+              pattern={id === 'phone' ? '[0-9 \\-]{8,20}' : undefined}
+            />
+          </label>
+        ))}
+      </div>
+    </>
   )
 }

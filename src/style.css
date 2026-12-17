@@ -1944,3 +1944,93 @@ thead {
     break-inside: avoid;
   }
 }
+
+/* Business certificate upload for the tax invoice. */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.certUpload {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border: 1.5px dashed #b9c7e4;
+  border-radius: 12px;
+  background: var(--soft);
+  cursor: pointer;
+}
+.certUpload:hover,
+.certUpload:focus-within {
+  border-color: var(--blue);
+  background: var(--pale);
+}
+.certUpload[aria-busy='true'] {
+  cursor: progress;
+}
+.certUpload > svg {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  color: var(--blue);
+}
+.certUpload span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.certUpload b {
+  font-size: 15px;
+}
+.certUpload.compact {
+  padding: 11px 14px;
+}
+.certUpload.compact > svg {
+  width: 22px;
+  height: 22px;
+}
+.spin {
+  animation: paymentSpin 0.9s linear infinite;
+}
+.scanNote {
+  margin: 14px 0 0;
+  font-size: 14px;
+  color: var(--sub);
+}
+.fieldHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fieldHead em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: #e3f5e9;
+  color: #17803d;
+}
+.formGrid label.read input {
+  background: #f4fbf6;
+  border-color: #9fd8b1;
+}
+.formGrid label.missing input,
+.formGrid label.check input {
+  background: #fff8ea;
+  border-color: #efb54a;
+}
+.formGrid label.missing em,
+.formGrid label.check em {
+  background: #fdeccb;
+  color: #9a5b00;
+}
+.subHead {
+  margin: 20px 0 0;
+  font-size: 15px;
+}

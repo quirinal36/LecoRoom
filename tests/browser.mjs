@@ -2,8 +2,9 @@ import { chromium } from 'playwright'
 import { mkdir, readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { testPayments } from './payment-browser.mjs'
+import { certificatePDF, sample } from './certificate.mjs'
 
-const baseURL = 'http://127.0.0.1:8787'
+const baseURL = process.env.BASE_URL || 'http://127.0.0.1:8787'
 const path = 'test-results/'
 await mkdir(path, { recursive: true })
 const browser = await chromium.launch({
@@ -71,11 +72,21 @@ try {
     await click('이 견적으로 예약하기')
     await click('로컬 테스트 로그인')
     await page.getByText('세금계산서 신청', { exact: true }).waitFor()
-    assert.equal(await page.locator('dialog input[name=company]').inputValue(), '테스트교육원')
     assert.equal(await page.locator('dialog input[name=booker]').inputValue(), '')
     await fill('booker', '예약담당자')
-    await fill('ceo', '김테스트')
-    await fill('address', '전북 혁신도시')
+    // The business details come from the uploaded certificate, not from typing.
+    assert.equal(await page.locator('dialog input[name=ceo]').count(), 0)
+    assert.equal(await page.locator('dialog input[name=email]').inputValue(), 'test@example.invalid')
+    await page
+      .locator('dialog input[name=certificate]')
+      .setInputFiles(await certificatePDF(path + 'certificate.pdf'))
+    await page.locator('dialog input[name=ceo]').waitFor()
+    for (const [name, value] of Object.entries(sample))
+      assert.equal(await page.locator('dialog input[name="' + name + '"]').inputValue(), value)
+    await page.getByText('견적서의 사업자등록번호(123-45-67890)와 달라').waitFor()
+    await page.screenshot({ path: path + 'certificate-scan.png' })
+    // Only the wrong field is corrected by hand.
+    await fill('address', sample.address + ' 301호')
     await page.getByRole('checkbox').check()
     const reserve = page.getByRole('button', { name: /예약하고 결제하기/ })
     await reserve.click()
@@ -109,6 +120,7 @@ try {
     await page.locator('.mobileBar .primary').click()
     await page.locator('dialog input[name=mobile]').waitFor()
     await page.screenshot({ path: path + 'mobile-form.png' })
+    await fill('booker', '예약담당자')
     await fill('mobile', '010-0000-0000')
     await page.getByRole('checkbox').check()
     await reserve.click()
