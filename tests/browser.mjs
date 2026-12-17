@@ -72,6 +72,8 @@ try {
     await click('로컬 테스트 로그인')
     await page.getByText('세금계산서 신청', { exact: true }).waitFor()
     assert.equal(await page.locator('dialog input[name=company]').inputValue(), '테스트교육원')
+    assert.equal(await page.locator('dialog input[name=booker]').inputValue(), '')
+    await fill('booker', '예약담당자')
     await fill('ceo', '김테스트')
     await fill('address', '전북 혁신도시')
     await page.getByRole('checkbox').check()

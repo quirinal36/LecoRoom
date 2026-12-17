@@ -72,6 +72,7 @@ export async function testPayments(browser, baseURL) {
   page.setDefaultTimeout(12000)
   const button = (name) => page.getByRole('button', { name, exact: true })
   const mobile = page.locator('input[name=mobile]')
+  const booker = page.getByPlaceholder('예약 담당자 이름을 입력해 주세요')
   // Starting from the booking chip, choosing both parts should take the guest straight through login.
   await page.goto('/')
   await page.locator('.chips').getByText('예약하기', { exact: true }).click()
@@ -83,6 +84,8 @@ export async function testPayments(browser, baseURL) {
     .click()
   await button('로컬 테스트 로그인').click()
   await mobile.waitFor()
+  assert.equal(await booker.inputValue(), '')
+  assert.equal(await booker.evaluate((el) => el.validity.valueMissing), true)
   await button('닫기').click()
   await page.locator('.summary').getByText('전체 삭제').click()
   let key = 'test_gck_browser'
@@ -100,6 +103,7 @@ export async function testPayments(browser, baseURL) {
   page.on('pageerror', (err) => errors.push(err.message))
   const reserve = page.getByRole('button', { name: /예약하고 결제하기/ })
   const fill = async () => {
+    await booker.fill('예약담당자')
     await mobile.fill('010-0000-0000')
     await page.getByRole('checkbox').check()
   }

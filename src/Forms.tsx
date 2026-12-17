@@ -316,7 +316,13 @@ export function CheckoutForm({
       <div className="formGrid">
         <label>
           예약 담당자
-          <input required name="booker" defaultValue={company?.contact || v.me?.name} maxLength={30} />
+          <input
+            required
+            name="booker"
+            placeholder="예약 담당자 이름을 입력해 주세요"
+            autoComplete="off"
+            maxLength={30}
+          />
         </label>
         <label>
           알림 수신 휴대전화
