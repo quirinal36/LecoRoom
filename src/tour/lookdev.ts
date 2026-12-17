@@ -8,6 +8,7 @@ import dayLightmap from './lightmap-day.jpg'
 import dayBaked from './lightmap-day.json'
 import street from './street-day.webp'
 import streetSpan from './street-day.json'
+import streetPost from './street-post.webp'
 
 let world: ReturnType<typeof createScene> | undefined
 const canvas = document.querySelector('canvas')!
@@ -17,7 +18,12 @@ const lookdev = {
     new Promise<void>((done) => {
       world?.cleanup()
       const light = day
-        ? { url: dayLightmap, ...dayBaked, day, street: { url: street, ...streetSpan } }
+        ? {
+            url: dayLightmap,
+            ...dayBaked,
+            day,
+            street: { ...streetSpan, url: street, post: { ...streetSpan.post, url: streetPost } },
+          }
         : { url: lightmap, stamp: baked.stamp }
       world = createScene(canvas, true, true, true, light, done)
       world.setRoom(data.layout, data.doors, true, data.furniture)

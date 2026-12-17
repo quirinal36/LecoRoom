@@ -8,20 +8,22 @@ import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import * as T from 'three'
 
-// The scene draws two textures on a canvas. Their pixels do not matter for a bake.
-const context = {
-  font: '',
-  measureText: () => ({ width: 1 }),
-  createLinearGradient: () => ({ addColorStop() {} }),
-  fillRect() {},
-  fillText() {},
-}
+// The scene and the furniture draw their textures on canvases. Their pixels do not matter for a
+// bake: every drawing call does nothing, and what one returns serves wherever an answer is wanted.
+// A setting such as the font reads back as it was set.
+const answer = { width: 1, addColorStop() {} }
+const context = new Proxy({} as Record<string | symbol, unknown>, {
+  get: (kept, key) => (key in kept ? kept[key] : key === 'canvas' ? undefined : () => answer),
+  set: (kept, key, value) => ((kept[key] = value), true),
+})
 Object.assign(globalThis, {
   document: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) },
 })
 
 const { buildRoom, fixtures } = await import('../src/mapper/scene')
 const { models } = await import('../src/mapper/models')
+const { finer, shapes } = await import('../src/mapper/shapes')
+const { neighbour } = await import('../src/mapper/street')
 const { initial, publicTour, tourSchema } = await import('../src/mapper/project')
 const { afternoon, atlas, stamp, sunward } = await import('../src/mapper/lightmap')
 const { ceiling } = await import('../src/mapper/room')
@@ -78,19 +80,55 @@ for (const mesh of room.children) {
   if (lit) surfaces.push({ ...part, uvs: [...(uv.array as Float32Array)] })
   else blockers.push(part)
 }
-// Furniture only casts shadows and bounces light; it keeps its live shading in the tour.
-const set = models(furniture)
+// Furniture only casts shadows and bounces light; it keeps its live shading in the tour. By day the
+// classrooms' workstations are baked in the shapes the tour draws them in, the rest as boxes.
+const fine = day ? furniture.filter((f) => finer(layout, f)) : []
+const set = models(furniture.filter((f) => !fine.includes(f)))
 const cube = new T.BoxGeometry()
 const matrix = new T.Matrix4(),
   tone = new T.Color()
+function block(geometry: T.BufferGeometry, place: T.Matrix4, color: number[]) {
+  const pos = geometry.getAttribute('position')
+  const positions: number[] = []
+  for (let i = 0; i < pos.count; i++)
+    positions.push(...point.fromBufferAttribute(pos, i).applyMatrix4(place).toArray())
+  const index = geometry.index ? [...geometry.index.array] : [...Array(pos.count).keys()]
+  blockers.push({ color, positions, index })
+}
 for (let n = 0; n < set.count; n++) {
   set.getMatrixAt(n, matrix)
   set.getColorAt(n, tone)
-  const pos = cube.getAttribute('position')
-  const positions: number[] = []
-  for (let i = 0; i < pos.count; i++)
-    positions.push(...point.fromBufferAttribute(pos, i).applyMatrix4(matrix).toArray())
-  blockers.push({ color: tone.toArray(), positions, index: [...cube.index!.array] })
+  block(cube, matrix, tone.toArray())
+}
+if (fine.length) {
+  const group = shapes(fine)
+  group.updateMatrixWorld(true)
+  group.traverse((item) => {
+    if (!(item instanceof T.InstancedMesh) || !(item.material instanceof T.MeshStandardMaterial)) return
+    // Keys, the mouse's wheel and the like are too small to shade anything.
+    item.geometry.computeBoundingSphere()
+    if (item.geometry.boundingSphere!.radius < 0.03) return
+    const color = albedo(item.material)
+    for (let n = 0; n < item.count; n++) {
+      item.getMatrixAt(n, matrix)
+      if (item.instanceColor) item.getColorAt(n, tone)
+      const own = item.instanceColor ? color.map((v, c) => v * tone.toArray()[c]) : color
+      block(item.geometry, matrix.premultiply(item.matrixWorld), own)
+    }
+  })
+}
+// By day the building next door shades the south window, and its pale stone gives some light back.
+if (day) {
+  const { west, east, north, south, bottom, top } = neighbour
+  block(
+    cube,
+    new T.Matrix4().compose(
+      new T.Vector3((west + east) / 2, (bottom + top) / 2, (north + south) / 2),
+      new T.Quaternion(),
+      new T.Vector3(east - west, top - bottom, south - north),
+    ),
+    [0.5, 0.45, 0.4],
+  )
 }
 await mkdir('output/bake', { recursive: true })
 await writeFile(
@@ -107,6 +145,7 @@ await writeFile(
             color: new T.Color(afternoon.colour).toArray(),
             sun: afternoon.sun,
             sky: afternoon.sky,
+            blue: afternoon.blue,
           },
         }
       : {}),

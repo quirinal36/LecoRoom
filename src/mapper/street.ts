@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import { sunward } from './lightmap'
+import { afternoon, sunward } from './lightmap'
 
-// The street of outside.ts as it stands on a clear afternoon, for the look of daylight.ts. There every
-// face is painted with its own light; here the afternoon sun lights it, its glass mirrors the sky,
-// what stands in the sun throws a shadow on the ground, and the distance fades into the haze.
+// The street of outside.ts in daylight, for the look of daylight.ts. There every face is painted with
+// its own light; here the sky lights it and its glass mirrors the sky, the sun when there is one
+// throws shadows, and the distance fades into the haze.
 // Plan x runs east and z south, as indoors; the room's floor is the third storey.
 // Its measures are read off the photographs taken from the east window of room 2.
 const ground = -8.6
@@ -17,10 +17,21 @@ const wings = { north: -62, gate: [0.6, 9.6], south: 48.7 }
 // Our own building, which the room is the south-east corner of: how far it runs along the street
 // and how high.
 const home = { north: -30, south: 9.5, top: 12, front: 13 }
+// The building next door to the south, a few metres past room 2's south window: clad in pale stone,
+// taller than ours, and set back from the street so that the photographs out of the east window
+// do not show it. Nothing of the sky is seen past it from the room.
+export const neighbour = { west: -16, east: 11.5, north: 12.4, south: 40, bottom: ground, top: ground + 21 }
+const sunny = afternoon.sun > 0
 // Where those photographs were taken from, and what scripts/street-photo.py made of them: one picture,
 // spanning these bearings clockwise from north and this far below and above the horizon, in degrees.
 const eye = new T.Vector3(12.4, 1.5, 6.8)
-export type Outlook = { url: string; bearing: number[]; rise: number[] }
+// The lamp post below the window stands on the kerb: so thick against the posts across the road
+// that it can be no further out.
+const kerb = road.from - 0.7
+type Span = { bearing: number[]; rise: number[] }
+// `sky` holds the colours of the photographed sky, low over the roofs and high up, as sRGB. `post` is
+// that lamp post cut out on its own, and `axis` the bearing of the pole's middle.
+export type Outlook = Span & { url: string; sky?: number[][]; post?: Span & { url: string; axis: number } }
 
 type Pen = CanvasRenderingContext2D
 function canvas(width: number, tall: number) {
@@ -66,8 +77,9 @@ function cloud(x: number, y: number, z = 0) {
 }
 
 // The whole sky as one picture, wrapped round the horizon: deeper overhead and pale where it meets the
-// roofs, brighter towards the sun, under broken cloud. Below the horizon it is the ground's glare.
-function heaven() {
+// roofs, brighter towards a sun that is out, under broken cloud. Below the horizon it is the ground's
+// glare. Given the colours of a photographed sky, its cloud takes them, so that the two meet unseen.
+function heaven(colours?: number[][]) {
   const width = 1024,
     tall = 512
   const pen = canvas(width, tall)
@@ -84,15 +96,24 @@ function heaven() {
       if (dy >= 0) {
         const up = Math.pow(dy, 0.5)
         tone = [mix(0.84, 0.3, up), mix(0.88, 0.47, up), mix(0.93, 0.74, up)]
-        const near = Math.max(0, dx * sun.x + dy * sun.y + dz * sun.z)
+        const near = sunny ? Math.max(0, dx * sun.x + dy * sun.y + dz * sun.z) : 0
         const glow = 0.22 * near ** 6 + 0.5 * near ** 90
         // Clouds lie on a level sheet, so they crowd together towards the horizon.
         const reach = 1.1 / (dy + 0.1)
         const puff = cloud(dx * reach + 3.7, dz * reach + 1.3)
-        const cover = ease(0.4, 0.6, puff) * ease(0.015, 0.12, dy) * 0.94
         // The thick of a cloud is grey underneath.
-        const body = mix(0.98, 0.84, ease(0.6, 0.8, puff))
-        tone = tone.map((v, c) => mix(Math.min(1, v + glow), body + (c - 1) * -0.012, cover))
+        const thick = ease(0.6, 0.8, puff)
+        if (colours) {
+          const cover = ease(0.3, 0.48, puff) * ease(0.0, 0.08, dy) * 0.97 + ease(0.08, 0, dy) * 0.97
+          const deck = colours[0].map(
+            (v, c) => mix(v, colours[1][c], ease(0, 0.5, dy)) * mix(1.04, 0.9, thick),
+          )
+          tone = tone.map((v, c) => mix(v, deck[c], cover))
+        } else {
+          const cover = ease(0.4, 0.6, puff) * ease(0.015, 0.12, dy) * 0.94
+          const body = mix(0.98, 0.84, thick)
+          tone = tone.map((v, c) => mix(Math.min(1, v + glow), body + (c - 1) * -0.012, cover))
+        }
       } else tone = tone.map((v, c) => mix([0.8, 0.84, 0.88][c], v, ease(0, 0.12, -dy)))
       picture.data.set([tone[0] * 255, tone[1] * 255, tone[2] * 255, 255], (y * width + x) * 4)
     }
@@ -269,6 +290,26 @@ const storeys = (seed: number, wall: string, tint: string) =>
         ink.pen.fillRect(column * 128, row * 128 + 116, 128, 4)
       }
   })
+// Pale stone cladding in large slabs, no two quite alike, with a window here and there: eight metres
+// of it square.
+const stone = () =>
+  leaf(1024, 1024, 61, (ink) => {
+    const { pen, random } = ink
+    const across = 1024 / 7,
+      down = 1024 / 14
+    for (let y = 0; y < 14; y++)
+      for (let x = 0; x < 7; x++) {
+        const tone = (random() - 0.5) * 14
+        pen.fillStyle = `rgb(${205 + tone},${192 + tone},${181 + tone})`
+        pen.fillRect(x * across, y * down, across, down)
+      }
+    pen.fillStyle = 'rgba(90,75,62,0.35)'
+    for (let x = 0; x <= 7; x++) pen.fillRect(x * across - 1, 0, 2, 1024)
+    for (let y = 0; y <= 14; y++) pen.fillRect(0, y * down - 1, 1024, 2)
+    // One storey is three and a half metres; a narrow window sits in every other bay of two of them.
+    for (const y of [0.18, 0.62])
+      for (const x of [1, 5]) glaze(ink, x * across + 10, y * 1024, across - 20, 150, '#4d5a62')
+  })
 // Ten lanes of asphalt, worn paler where the wheels run, with a dash of every lane line.
 const asphalt = () => {
   const pen = canvas(1024, 512),
@@ -335,6 +376,11 @@ export function buildStreet(outlook?: Outlook) {
     sky: { value: 1 },
     gain: { value: 1 },
     photo: { value: 1 },
+  }
+  // Under a photographed sky the distance takes its colour low over the roofs.
+  if (outlook?.sky) {
+    const low = new T.Color().setRGB(...(outlook.sky[0] as [number, number, number]), T.SRGBColorSpace)
+    air.haze.value.set(low.r, low.g, low.b, air.haze.value.w)
   }
   function daylit<M extends T.MeshStandardMaterial>(material: M) {
     material.customProgramCacheKey = () => 'street'
@@ -452,13 +498,38 @@ export function buildStreet(outlook?: Outlook) {
   tower(arcade + 22, 5.7, 30, 42, 130, pale)
   tower(arcade + 30, -95, 26, 34, 110, pale)
 
-  // Lower roofs to the south, and housing blocks far off in the haze.
-  const low = face(storeys(53, '#c2bdb1', '#54666f'), 2, 0.5)
-  block(-6, 21, 18, 30, 8, [low, low, flat(0x86877f), roof, low, low])
-  block(-6, 21, 18, 0.4, 0.7, cream, ground + 8)
-  block(11.6, 21, 0.4, 30, 0.7, cream, ground + 8)
-  block(2, 27, 3, 2.4, 1.5, flat(0xb9bbb8, 0.6), ground + 8)
-  block(5, 33, 5, 3, 1.1, flat(0xa9acab, 0.6), ground + 8)
+  // Next door, and housing blocks far off in the haze.
+  {
+    const { west, east, north, south, bottom, top } = neighbour
+    const front = face(stone(), (east - west) / 8, (top - bottom) / 8),
+      side = face(stone(), (south - north) / 8, (top - bottom) / 8)
+    const next = block(west, north, east - west, south - north, top - bottom, [
+      side,
+      side,
+      roof,
+      roof,
+      side,
+      front,
+    ])
+    // The face towards us looks into the narrow gap between the two buildings, where little of the
+    // sky reaches: darker the further down, and lighter towards the street, where the gap is open.
+    next.geometry.dispose()
+    next.geometry = new T.BoxGeometry(east - west, top - bottom, south - north, 8, 8, 1)
+    const at = next.geometry.getAttribute('position')
+    const light = new Float32Array(at.count * 3)
+    for (let i = 0; i < at.count; i++) {
+      const up = (at.getY(i) + (top - bottom) / 2) / (top - bottom),
+        out = (at.getX(i) + (east - west) / 2) / (east - west)
+      const facing = at.getZ(i) < 0
+      const lit = facing ? mix(0.3, 1, up ** 1.2) * mix(0.75, 1, ease(0.6, 1, out)) : 1
+      light.fill(lit, i * 3, i * 3 + 3)
+    }
+    next.geometry.setAttribute('color', new T.BufferAttribute(light, 3))
+    for (const material of [front, side]) material.vertexColors = true
+    // A sun that is out would be kept from room 2 by it.
+    next.castShadow = sunny
+    block(west, north - 0.25, east - west, 0.25, 0.8, flat(0xc2b6aa), top)
+  }
   for (const [x, z, w, l, tall] of [
     [-60, 150, 40, 14, 26],
     [0, 190, 44, 14, 34],
@@ -481,12 +552,13 @@ export function buildStreet(outlook?: Outlook) {
   }
 
   // Shadows lie on the ground as dark patches, away from the sun: the sky still lights what is in them.
+  // Under cloud there is only the darkening right underneath what stands there.
   const sun = sunward()
-  const cast = new T.Vector2(-sun.x, -sun.z).divideScalar(sun.y)
+  const cast = sunny ? new T.Vector2(-sun.x, -sun.z).divideScalar(sun.y) : new T.Vector2()
   const shadow = new T.MeshBasicMaterial({
     color: 0x0b1626,
     transparent: true,
-    opacity: 0.56,
+    opacity: sunny ? 0.56 : 0.3,
     depthWrite: false,
   })
   function shade(points: [number, number][], lift = 0.06) {
@@ -498,12 +570,13 @@ export function buildStreet(outlook?: Outlook) {
   }
   // Our own building's, across the pavement and the nearest lanes.
   const reach = cast.clone().multiplyScalar(home.top - ground)
-  shade([
-    [home.front, home.north],
-    [home.front, home.south],
-    [home.front + reach.x, home.south + reach.y],
-    [home.front + reach.x, home.north + reach.y],
-  ])
+  if (sunny)
+    shade([
+      [home.front, home.north],
+      [home.front, home.south],
+      [home.front + reach.x, home.south + reach.y],
+      [home.front + reach.x, home.north + reach.y],
+    ])
 
   // Trees, lamp posts and cars stand only in a street that is modelled throughout: beside a
   // photograph of the real ones they would look like toys.
@@ -660,42 +733,76 @@ export function buildStreet(outlook?: Outlook) {
   // The photograph hangs where it was taken: on the ground as far as the arcade, and from there on
   // a wall along its front. Seen from the window it is the view itself, and from elsewhere in the
   // room the road and the fronts across it shift against the window frames as they should.
-  let photo: T.Texture | undefined
+  const photos: T.Texture[] = []
   let closed = false
   let arrived: Promise<void> | undefined
   if (outlook) {
     const [west, east, low, high] = [...outlook.bearing, ...outlook.rise].map((v) => (v * Math.PI) / 180)
+    const far = arcade - 2.2
     const picture = new T.ShaderMaterial({
       uniforms: {
         map: { value: null },
         eye: { value: eye },
         span: { value: new T.Vector4(west, east, low, high) },
+        // Ten bays of the arcade's north wing; how far south the photograph's northern edge, faded
+        // in, falls back for each metre out from the window; the tops of the fronts; and how far
+        // out they stand.
+        along: {
+          value: new T.Vector4(30, 1 / Math.tan(west + (5 * Math.PI) / 180), ground + height + 1, far),
+        },
         gain: air.photo,
+        haze: air.haze,
+        sky: air.sky,
       },
       vertexShader: /* glsl */ `
-        uniform vec3 eye;
-        varying vec3 vAway;
+        varying vec3 vPlace;
         void main() {
-          vAway = ( modelMatrix * vec4( position, 1.0 ) ).xyz - eye;
+          vPlace = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
           gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D map;
+        uniform vec3 eye;
         uniform vec4 span;
+        uniform vec4 along;
         uniform float gain;
-        varying vec3 vAway;
-        void main() {
-          vec3 away = normalize( vAway );
-          // Bearings are counted from the middle of the picture, so that they wrap round behind it.
+        uniform vec4 haze;
+        uniform float sky;
+        varying vec3 vPlace;
+        // Where in the picture a point of the street was photographed. Bearings are counted from
+        // the middle of the picture, so that they wrap round behind it.
+        vec2 seen( vec3 point ) {
+          vec3 away = normalize( point - eye );
           float middle = ( span.x + span.y ) / 2.0;
           float turn = atan( away.x * cos( middle ) + away.z * sin( middle ), away.x * sin( middle ) - away.z * cos( middle ) );
-          vec2 at = vec2( ( turn + middle - span.x ) / ( span.y - span.x ), ( asin( away.y ) - span.z ) / ( span.w - span.z ) );
-          vec4 seen = texture2D( map, at );
-          if ( at.x <= 0.0 || at.x >= 1.0 || at.y <= 0.0 || at.y >= 1.0 || seen.a < 0.004 ) discard;
-          // A phone lifts the shadows of what it photographs; the afternoon sun would deepen them again.
-          vec3 tone = pow( seen.rgb, vec3( 1.22 ) );
-          tone = mix( vec3( dot( tone, vec3( 0.2126, 0.7152, 0.0722 ) ) ), tone, 1.18 ) * vec3( 1.03, 1.0, 0.95 );
-          gl_FragColor = vec4( max( tone, 0.0 ) * gain, seen.a );
+          return vec2( ( turn + middle - span.x ) / ( span.y - span.x ), ( asin( away.y ) - span.z ) / ( span.w - span.z ) );
+        }
+        vec4 shown( vec2 at ) {
+          vec4 colour = texture2D( map, at );
+          return at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0 ? colour : vec4( 0.0 );
+        }
+        void main() {
+          vec2 at = seen( vPlace );
+          vec4 colour = shown( at );
+          // The road and the fronts across it are much the same all along the street, so north of
+          // where the photograph ends they are taken from as many bays further south as it takes,
+          // seen through the haze of the extra distance. The towers above the fronts are not, and
+          // are left to the sky.
+          float edge = eye.z - ( vPlace.x - eye.x ) * along.y;
+          float bays = max( 1.0, ceil( ( edge - vPlace.z ) / along.x ) );
+          vec4 next = shown( seen( vPlace + vec3( 0.0, 0.0, bays * along.x ) ) );
+          vec4 after = shown( seen( vPlace + vec3( 0.0, 0.0, ( bays + 1.0 ) * along.x ) ) );
+          float moved = ( next.a > 0.999 ? bays : bays + 1.0 ) * along.x;
+          vec4 copy = next.a > 0.999 ? next : after;
+          bool front = vPlace.x > along.w - 0.1;
+          bool street = !front || vPlace.y < along.z;
+          if ( street && at.x < 0.5 && colour.a < 0.999 && copy.a > 0.999 ) {
+            float extra = distance( vPlace, eye ) - distance( vPlace + vec3( 0.0, 0.0, moved ), eye );
+            vec3 hazed = mix( copy.rgb, haze.rgb * sky / gain, 1.0 - exp( - max( extra, 0.0 ) * haze.a ) );
+            colour = vec4( mix( hazed, colour.rgb, colour.a ), 1.0 );
+          }
+          if ( colour.a < 0.004 ) discard;
+          gl_FragColor = vec4( colour.rgb * gain, colour.a );
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -706,46 +813,133 @@ export function buildStreet(outlook?: Outlook) {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -8,
     })
-    const far = arcade - 2.2,
-      length = 1500,
+    // From a kilometre north, where the haze has all but swallowed it, to well past the junction south.
+    const [north, south] = [-1100, 1400],
       lift = ground + 0.3
-    const lawn = new T.Mesh(new T.PlaneGeometry(far - eye.x, length).rotateX(-Math.PI / 2), picture)
-    lawn.position.set((eye.x + far) / 2, lift, length / 2 - 100)
-    const wall = new T.Mesh(new T.PlaneGeometry(length, 1400).rotateY(-Math.PI / 2), picture)
-    wall.position.set(far, lift + 700, length / 2 - 100)
+    const lawn = new T.Mesh(new T.PlaneGeometry(far - eye.x, south - north).rotateX(-Math.PI / 2), picture)
+    lawn.position.set((eye.x + far) / 2, lift, (north + south) / 2)
+    const wall = new T.Mesh(new T.PlaneGeometry(south - north, 1400).rotateY(-Math.PI / 2), picture)
+    wall.position.set(far, lift + 700, (north + south) / 2)
     // Drawn before the room's glass, and hidden until the photograph has arrived.
-    for (const sheet of [lawn, wall]) {
+    const sheets = [lawn, wall]
+    for (const sheet of sheets) {
       sheet.renderOrder = -1
       sheet.visible = false
       group.add(sheet)
     }
-    arrived = new Promise((done) =>
-      new T.TextureLoader().load(
-        outlook.url,
-        (map) => {
-          if (closed) map.dispose()
-          else {
+
+    // The lamp post stands where it stands, as it was photographed, on a card that turns about the
+    // pole to face whoever looks at it: from the window it is the photograph, and from elsewhere the
+    // pole stays upright with the street moving behind it. Below where the photographs stop, the
+    // pole is modelled down to the pavement.
+    const post = outlook.post
+    const standing = post
+      ? (() => {
+          const axis = (post.axis * Math.PI) / 180
+          const reach = (kerb - eye.x) / Math.sin(axis)
+          const foot = new T.Vector2(eye.x + Math.sin(axis) * reach, eye.z - Math.cos(axis) * reach)
+          const [from, to, under, over] = [...post.bearing, ...post.rise].map((v) => (v * Math.PI) / 180)
+          const card = new T.ShaderMaterial({
+            uniforms: {
+              map: { value: null },
+              eye: { value: eye },
+              axis: { value: axis },
+              reach: { value: reach },
+              span: { value: new T.Vector4(from, to, under, over) },
+              gain: air.photo,
+            },
+            vertexShader: /* glsl */ `
+              varying vec2 vSpot;
+              void main() {
+                vSpot = vec2( position.x, ( modelMatrix * vec4( position, 1.0 ) ).y );
+                gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+              }`,
+            // Each point of the card, so far to the side of the pole and so high, is where the
+            // photograph saw it when the card faced the window.
+            fragmentShader: /* glsl */ `
+              uniform sampler2D map;
+              uniform vec3 eye;
+              uniform float axis;
+              uniform float reach;
+              uniform vec4 span;
+              uniform float gain;
+              varying vec2 vSpot;
+              void main() {
+                float bearing = axis + atan( vSpot.x, reach );
+                float rise = atan( vSpot.y - eye.y, length( vec2( reach, vSpot.x ) ) );
+                vec2 at = vec2( ( bearing - span.x ) / ( span.y - span.x ), ( rise - span.z ) / ( span.w - span.z ) );
+                if ( at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0 ) discard;
+                vec4 colour = texture2D( map, at );
+                if ( colour.a < 0.02 ) discard;
+                gl_FragColor = vec4( colour.rgb * gain, colour.a );
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+              }`,
+            transparent: true,
+            side: T.DoubleSide,
+          })
+          const sideways = [from, to].map((b) => Math.tan(b - axis) * reach)
+          const [base, top] = [under, over].map((r) => eye.y + Math.tan(r) * reach)
+          const wide = sideways[1] - sideways[0] + 0.4
+          const sheet = new T.Mesh(
+            new T.PlaneGeometry(wide, top - base + 0.4).translate((sideways[0] + sideways[1]) / 2, 0, 0),
+            card,
+          )
+          sheet.position.set(foot.x, (base + top) / 2, foot.y)
+          // After the street's photograph, before the room's glass.
+          sheet.renderOrder = -0.5
+          sheet.visible = false
+          sheet.onBeforeRender = (_renderer, _scene, camera) => {
+            const from = camera.getWorldPosition(new T.Vector3())
+            sheet.rotation.y = Math.atan2(from.x - foot.x, from.z - foot.y)
+            sheet.updateMatrixWorld()
+          }
+          group.add(sheet)
+          // Its thickness where the photograph shows it, and thicker at the foot, in its own grey.
+          const tall = base + 0.02 - ground
+          const pole = new T.Mesh(new T.CylinderGeometry(0.046, 0.075, tall, 16), flat(0x4a463f, 0.55))
+          pole.position.set(foot.x, ground + tall / 2, foot.y)
+          group.add(pole)
+          return { card, sheet }
+        })()
+      : undefined
+
+    const load = (url: string) =>
+      new Promise<T.Texture | undefined>((done) =>
+        new T.TextureLoader().load(
+          url,
+          (map) => {
             map.colorSpace = T.SRGBColorSpace
             map.anisotropy = 8
-            picture.uniforms.map.value = photo = map
-            lawn.visible = wall.visible = true
-          }
-          done()
-        },
-        undefined,
-        () => done(),
-      ),
-    )
+            done(map)
+          },
+          undefined,
+          () => done(undefined),
+        ),
+      )
+    arrived = Promise.all([load(outlook.url), post ? load(post.url) : undefined]).then(([street, cut]) => {
+      const maps = [street, cut].filter((map): map is T.Texture => !!map)
+      if (closed) return maps.forEach((map) => map.dispose())
+      photos.push(...maps)
+      if (street) {
+        picture.uniforms.map.value = street
+        for (const sheet of sheets) sheet.visible = true
+      }
+      if (cut && standing) {
+        standing.card.uniforms.map.value = cut
+        standing.sheet.visible = true
+      }
+    })
   }
   return {
     group,
-    sky: heaven(),
+    sky: heaven(outlook?.sky),
     air,
     // Settles once the photograph is in place, or is known not to be coming.
     arrived,
     close() {
       closed = true
-      photo?.dispose()
+      for (const map of photos) map.dispose()
     },
   }
 }

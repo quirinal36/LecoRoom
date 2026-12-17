@@ -1,12 +1,17 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Fixture, Kind } from './furniture'
+import { walkArea } from './navigation'
+import type { Layout } from './room'
 
 // A workstation in the shapes it has in the room, for the afternoon look: the moulded chair,
 // the laminate desk with its plywood edge, the keys of the keyboard. models() draws the same
 // fixtures as boxes; these follow the same editable bounding box, in metres rather than fractions,
 // so a wider desk gets a longer top and not a bigger keyboard.
 export const shaped: readonly Kind[] = ['desk', 'chair', 'pc', 'monitor', 'display']
+// The two classrooms are furnished alike. Room 1 has other chairs, so it keeps its boxes.
+export const finer = (layout: Layout, f: Fixture) =>
+  shaped.includes(f.kind) && ['방 2', '방 3'].includes(walkArea(layout, f))
 
 type Pen = CanvasRenderingContext2D
 // Drawn once and kept. Disposing a sheet along with its room only frees it until it is next drawn.

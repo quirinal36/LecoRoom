@@ -19,11 +19,12 @@ const [name = 'shot', poses = '301-cameras (2).json'] = options.filter((o) => !o
 const out = 'test-results/lookdev'
 const data = JSON.parse(await readFile('301-tour.json', 'utf8'))
 const { cameras } = JSON.parse(await readFile(poses, 'utf8'))
-const { west2, north2 } = data.layout
+const { west2, north2, west3 } = data.layout
 const inRoom2 = (c) => c.x >= west2 && c.y >= north2
-// The photos taken in room 2, and where the tour itself first stands in it.
+const inRoom3 = (c) => c.x >= west3 && c.y < north2
+// The photos taken in rooms 2 and 3, and where the tour itself first stands in room 2.
 const shots = [
-  ...cameras.filter(inRoom2),
+  ...cameras.filter((c) => inRoom2(c) || inRoom3(c)),
   { id: 'tour', x: west2 + 0.89, y: north2 + 1.81, heading: 101, height: 1.56, pitch: -12, hfov: 88 },
   // The same corner through a longer lens held level, as a photographer would frame the room.
   { id: 'framed', x: west2 + 0.5, y: north2 + 0.55, heading: 127, height: 1.32, pitch: -3, hfov: 66 },
@@ -38,6 +39,11 @@ const shots = [
   // Out of the south window, past where the photographs end, and down at the foot of the building.
   { id: 'southwin', x: west2 + 1.6, y: north2 + 2.2, heading: 172, height: 1.5, pitch: -2, hfov: 80 },
   { id: 'down', x: west2 + 5.6, y: north2 + 2.0, heading: 70, height: 1.6, pitch: -14, hfov: 90 },
+  // Room 3: out of its windows, north along the street past where the photographs end, and the
+  // length of the room from its door.
+  { id: 'a-out', x: 12.6, y: 2.0, heading: 92, height: 1.5, pitch: 2, hfov: 100 },
+  { id: 'a-north', x: 12.5, y: 3.6, heading: 40, height: 1.5, pitch: 0, hfov: 80 },
+  { id: 'a-room', x: 5.4, y: 2.4, heading: 86, height: 1.5, pitch: -6, hfov: 84 },
 ]
 
 async function bundle(entry) {

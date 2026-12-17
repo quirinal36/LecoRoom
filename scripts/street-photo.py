@@ -7,7 +7,8 @@ The photographs must be taken from one spot, each overlapping the first, and the
 across the road with the road running left to right: the road runs north to south in the plan, so
 that photograph faces east. The picture is laid out by compass bearing and height above the horizon,
 so the tour can ask what lies in any direction from that spot; where no photograph reaches, it is
-clear. Writes src/tour/street-day.webp and what it spans beside it.
+clear. Writes src/tour/street-day.webp and, beside it, what it spans and the colour of its sky,
+and street-post.webp, the lamp post in front of it on its own.
 """
 
 import json
@@ -20,10 +21,29 @@ from PIL import Image
 
 # Pixels to a degree of the finished picture, and how far it fades out at its edges, in degrees.
 density = 24
-fade = 2.5
+fade = 4
+# The tour lights the street as brightly as its sky (`look.sky` in src/mapper/daylight.ts), and the
+# photographs are graded here to sit in that light: a phone lifts the shadows of what it
+# photographs and leaves a cloudy day a little cold and grey.
+grade = {'contrast': 1.12, 'saturation': 1.1, 'tint': (1.02, 1.0, 0.97), 'level': 0.92}
 # The second photograph has our own building's signboard down its right side: only the columns
 # left of it are used.
 trim = {1: 3690}
+# The lamp post on the kerb below the window stands too near to lie on the street with the rest:
+# seen from anywhere but where it was photographed it would sprawl across the road. It is cut out
+# to stand upright in the tour on its own, and what it hid is filled from either side. Its outline,
+# as bearings and degrees above the horizon: the pole's two sides and its flat top, the arm from
+# the lamp to the pole and how thick it is, the lamp, and the banner bracket low down.
+post = {
+    'pole': [99.19, 100.15, -2.96],
+    'arm': [[97.46, -3.25], [99.13, -4.95], 0.64],
+    'lamp': [[96.04, -3.33], [96.48, -2.6], [97.0, -2.5], [97.63, -2.54], [97.94, -2.81], [98.04, -3.17],
+             [97.31, -3.33], [96.69, -3.49], [96.06, -3.44]],
+    'bracket': [[98.9, -29.83], [100.29, -30.88]],
+    'stick': [[99.25, -30.25], [99.71, -31.45]],
+    # Where the photographs stop beneath it.
+    'foot': -31.45,
+}
 tour = Path(__file__).resolve().parent.parent / 'src' / 'tour'
 
 
@@ -118,6 +138,50 @@ def upright(photos, turns, focal):
     return np.vstack([np.cross(up, road), up, road])
 
 
+def stand(rgb, west, high):
+    """Takes the lamp post out of the picture: the picture without it, the post on its own with its
+    outline in its alpha, and what that spans."""
+    tall, width = rgb.shape[:2]
+    fine = 4
+    at = lambda b, r: ((b - west) * density * fine, (high - r) * density * fine)
+    outline = np.zeros((tall * fine, width * fine), np.uint8)
+    box = lambda a, b: [a, (b[0], a[1]), b, (a[0], b[1])]
+    left, right, top = post['pole']
+    (arm, pole, thick), foot = post['arm'], post['foot']
+    for shape in [box((left, top), (right, foot)), post['lamp'], box(*post['bracket']), box(*post['stick'])]:
+        cv2.fillPoly(outline, [np.round([at(*p) for p in shape]).astype(np.int32)], 255)
+    ends = [tuple(np.round(at(*p)).astype(int)) for p in (arm, pole)]
+    cv2.line(outline, *ends, 255, int(thick * density * fine))
+    alpha = cv2.resize(outline, (width, tall), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+
+    # Row by row, each gap is filled with what lies to its left and to its right, mirrored across
+    # its edges and crossing over from one to the other: the kerbs, rails and cornices the post
+    # stood in front of run on across it. A mirror that would reach into the next gap reaches past
+    # it, and a little more than the outline goes, for the soft edge the camera gave it.
+    hole = cv2.dilate((alpha > 0).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    clean = rgb.copy()
+    for y in np.nonzero(hole.any(1))[0]:
+        xs = np.nonzero(hole[y])[0]
+        free = np.nonzero(~hole[y])[0]
+        for run in np.split(xs, np.nonzero(np.diff(xs) > 1)[0] + 1):
+            a, b, n = run[0], run[-1], len(run)
+            before, after = free[free < a][::-1][:n], free[free > b][:n]
+            before, after = [np.pad(s, (0, n - len(s)), mode='edge') for s in (before, after)]
+            share = ((np.arange(n) + 0.5) / n)[:, None]
+            clean[y, a : b + 1] = rgb[y, before] * (1 - share) + rgb[y, after[::-1]] * share
+
+    ys, xs = np.nonzero(alpha > 0)
+    x0, x1, y0, y1 = xs.min() - 2, xs.max() + 3, ys.min() - 2, ys.max() + 3
+    cutout = np.dstack([rgb[y0:y1, x0:x1, ::-1], alpha[y0:y1, x0:x1]])
+    span = {
+        'bearing': [round(west + x0 / density, 3), round(west + x1 / density, 3)],
+        'rise': [round(high - y1 / density, 3), round(high - y0 / density, 3)],
+        # The pole's middle, which it stands on.
+        'axis': round((left + right) / 2, 3),
+    }
+    return clean, cutout, span
+
+
 def main(paths):
     photos = [cv2.imread(p) for p in paths]
     h, w = photos[0].shape[:2]
@@ -204,11 +268,29 @@ def main(paths):
     for colour, mask in reversed(levels[:-1]):
         grown = cv2.resize(filled, (mask.shape[1], mask.shape[0]), interpolation=cv2.INTER_LINEAR)
         filled = colour + grown * (1 - mask[..., None])
+    filled = np.clip(filled, 0, 1) ** grade['contrast']
+    grey = (filled * [0.0722, 0.7152, 0.2126]).sum(-1, keepdims=True)
+    filled = (grey + (filled - grey) * grade['saturation']) * grade['tint'][::-1] * grade['level']
     rgb = np.clip(filled, 0, 1) ** (1 / 2.2)
+    rgb, cutout, standing = stand(rgb, west, high)
     rgba = np.dstack([rgb[..., ::-1], alpha])
     out = Image.fromarray((rgba * 255 + 0.5).astype(np.uint8), 'RGBA')
     out.save(tour / 'street-day.webp', quality=86, method=6, exact=True)
-    (tour / 'street-day.json').write_text(json.dumps({'bearing': [west, east], 'rise': [low, high]}) + '\n')
+    Image.fromarray((cutout * 255 + 0.5).astype(np.uint8), 'RGBA').save(tour / 'street-post.webp', lossless=True)
+    # The sky the tour paints where no photograph reaches takes its colours from the photographed
+    # one: low over the roofs and high up. Of what was photographed there, the brighter half is sky.
+    rise = high - (np.arange(tall) + 0.5) / density
+    def sky(lowest, highest):
+        band = filled[(rise >= lowest) & (rise <= highest)][alpha[(rise >= lowest) & (rise <= highest)] > 0.99]
+        light = band.sum(-1)
+        return [round(float(v), 3) for v in (band[light >= np.median(light)].mean(0)[::-1] ** (1 / 2.2))]
+    span = {
+        'bearing': [west, east],
+        'rise': [low, high],
+        'sky': [sky(10, 22), sky(high - 12, high - 2)],
+        'post': standing,
+    }
+    (tour / 'street-day.json').write_text(json.dumps(span) + '\n')
     print(f'  wrote street-day.webp, {(tour / "street-day.webp").stat().st_size // 1024} KB')
 
 

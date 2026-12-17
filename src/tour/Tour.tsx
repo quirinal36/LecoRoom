@@ -34,6 +34,7 @@ import dayLightmap from './lightmap-day.jpg'
 import dayBaked from './lightmap-day.json'
 import street from './street-day.webp'
 import streetSpan from './street-day.json'
+import streetPost from './street-post.webp'
 import { useTourWalk } from './useTourWalk'
 import { useScrollTour, type Ride } from './useScrollTour'
 import { walkArea, lookAround, walkStep } from '../mapper/navigation'
@@ -43,11 +44,17 @@ import { type Films } from './npc'
 import Loader from '../Loader'
 import './tour.css'
 
-// The afternoon look is on trial: an address ending in ?look=day asks for it, with the sun through
-// the windows and the room mirrored in its floor. Any other address lights the room as before.
+// The afternoon look is on trial: an address ending in ?look=day asks for it, with the photographed
+// street outside the windows, its cloudy sky lighting the room, and the room mirrored in its floor.
+// Any other address lights the room as before.
 const light =
   new URLSearchParams(location.search).get('look') === 'day'
-    ? { url: dayLightmap, ...dayBaked, day: true, street: { url: street, ...streetSpan } }
+    ? {
+        url: dayLightmap,
+        ...dayBaked,
+        day: true,
+        street: { ...streetSpan, url: street, post: { ...streetSpan.post, url: streetPost } },
+      }
     : { url: lightmap, stamp: baked.stamp }
 const modes = [
   ['walk', '직접 걷기', Footprints],

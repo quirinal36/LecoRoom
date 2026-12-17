@@ -8,17 +8,15 @@ import { afternoon, exposure, sunward, unit } from './lightmap'
 import { walkArea } from './navigation'
 import { ceiling, depth, eastAt, type Layout } from './room'
 
-// The room on a clear afternoon. The lightmap holds the sky, the lamps and the sunlight after
+// The room on an afternoon. The lightmap holds the sky, the lamps and any sunlight after
 // its first bounce; this adds what a bake cannot hold: the sun and its shadows, the room
 // mirrored in its own floor and glass, and the way a camera would record all of it.
 const look = {
   // The sky's brightness against the room's, as the bake took it. A camera set for the room shows
-  // the street washed with light, and so must a photograph of the street, which was exposed for the
-  // street alone. What is modelled of the street is dimmed from what the sun gives it to match the
-  // photograph, taken under cloud.
+  // the street washed with light: its photograph is graded for this by scripts/street-photo.py.
+  // What is modelled of the street is lit by the same sky, and by the sun if it is out.
   sky: 2.4,
-  street: 0.5,
-  photo: 2.2,
+  street: 1,
   exposure: 0.6,
   bloom: { strength: 0.1, radius: 0.6, threshold: 1.8 },
   occlusion: { radius: 0.42, intensity: 0.85 },
@@ -129,6 +127,8 @@ export function createDaylight(
   studio: T.Texture,
 ) {
   // Blender's sun of one watt per square metre lights a floor as the lightmap would show it.
+  // Under cloud there is none, and nothing casts a shadow but what the bake holds.
+  const sunny = afternoon.sun > 0
   const sun = new T.DirectionalLight(afternoon.colour, (afternoon.sun * unit * exposure) / Math.PI)
   const centre = new T.Vector3(6.6, 0.85, 4.65)
   sun.position.copy(centre).addScaledVector(sunward(), 30)
@@ -231,13 +231,13 @@ export function createDaylight(
       lit = on
       layout = plan
       for (const lamp of lamps) lamp.visible = !on
-      sun.visible = on
+      sun.visible = on && sunny
       scene.backgroundIntensity = on ? look.sky : 1
       street.air.sky.value = on ? look.sky : 1
       street.air.gain.value = on ? look.street : 1
-      street.air.photo.value = on ? look.photo : 1
+      street.air.photo.value = on ? look.sky : 1
       scene.environment = on ? studio : null
-      renderer.shadowMap.enabled = on
+      renderer.shadowMap.enabled = on && sunny
       renderer.shadowMap.type = T.PCFShadowMap
       // Nothing that casts a shadow moves.
       renderer.shadowMap.autoUpdate = false

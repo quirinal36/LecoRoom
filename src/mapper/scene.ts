@@ -20,7 +20,7 @@ import {
 import type { Camera } from './project'
 import type { Fixture } from './furniture'
 import { models } from './models'
-import { shaped, shapes } from './shapes'
+import { finer, shapes } from './shapes'
 import { screens } from './screens'
 import { walkArea } from './navigation'
 import { film, finish, floorShade, floorUV, paneUV, wallUV } from './finishes'
@@ -551,10 +551,8 @@ export function createScene(
       room = new T.Group()
       const shell = buildRoom(layout, doors, show, pov, items, visitor, reflections.texture, lit)
       if (visitor && !pov) shell.scale.y = 0.24
-      // By day the workstations of room 2 stand in their real shapes; the rest are still drawn as boxes.
-      const fine = lit?.day
-        ? items.filter((f) => shaped.includes(f.kind) && walkArea(layout, f) === '방 2')
-        : []
+      // By day the workstations of the classrooms stand in their real shapes; the rest are still boxes.
+      const fine = lit?.day ? items.filter((f) => finer(layout, f)) : []
       furniture = models(fine.length ? items.filter((f) => !fine.includes(f)) : items, lit?.day)
       room.add(shell, furniture, screens(items))
       if (fine.length) room.add(shapes(fine))

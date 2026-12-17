@@ -12,9 +12,20 @@ const density = 72,
 export const exposure = 5.6
 export const unit = 0.5
 
-// The afternoon the daylight bake is lit for. The sun stands so many degrees clockwise from
-// north and above the horizon; it and the sky are as strong as this in Blender's units.
-export const afternoon = { azimuth: 208, elevation: 31, sun: 20, sky: 3, colour: 0xffe9cf }
+// The afternoon the daylight bake is lit for: as on the one the street was photographed on, with the
+// sun behind cloud and the sky bright and even. Next door to the south stands a taller building, so
+// on a clear afternoon the sun could not reach room 2 either. The sun stands so many degrees
+// clockwise from north and above the horizon; it and the sky are as strong as this in Blender's
+// units, and the sky has the colour `blue`. A sun stronger than nothing is drawn by the tour, with
+// its shadows: a clear afternoon is sun 20, sky 3 and blue [0.7, 0.84, 1].
+export const afternoon = {
+  azimuth: 208,
+  elevation: 31,
+  sun: 0,
+  sky: 5,
+  blue: [0.86, 0.9, 0.96],
+  colour: 0xffe9cf,
+}
 // Where the sun is, as a direction in the tour's space: x east, y up, z south.
 export function sunward({ azimuth, elevation } = afternoon) {
   const a = (azimuth * Math.PI) / 180,

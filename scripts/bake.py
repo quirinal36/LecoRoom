@@ -109,7 +109,7 @@ for p in data['lights']['spots']:
 world = bpy.data.worlds.new('sky')
 world.use_nodes = True
 sky = world.node_tree.nodes['Background']
-sky.inputs['Color'].default_value = (0.7, 0.84, 1.0, 1.0) if day else (0.82, 0.9, 1.0, 1.0)
+sky.inputs['Color'].default_value = (*day['blue'], 1.0) if day else (0.82, 0.9, 1.0, 1.0)
 sky.inputs['Strength'].default_value = day['sky'] if day else 1.2
 scene.world = world
 
@@ -129,7 +129,7 @@ def gather(direct, indirect):
 
 
 light = gather(True, True)
-if day:
+if day and day['sun'] > 0:
     # Only what the sunlight gives after its first bounce. The patches of sun themselves are
     # left out, because the tour draws them, and their shadows, sharper than a lightmap can.
     sun = bpy.data.lights.new('sun', 'SUN')
