@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useWalk } from '../mapper/useWalk'
 import type { TourData, Camera } from '../mapper/project'
 import type { Fixture } from '../mapper/furniture'
-import { planRoute } from './route'
+import { loopRoute, planRoute } from './route'
 
 type Playback = 'playing' | 'paused' | 'manual' | 'finished'
 
@@ -32,9 +32,10 @@ export function useTourWalk(
   const walker = useWalk(world, origin, !active, false, interrupt, ambient ? () => false : embedded?.accepts)
   const { obstacles, setPose } = walker
   // The route is planned for the published room, without the guide standing in it.
+  // An ambient tour walks back to the start so that its loop never jumps.
   const route = useMemo(
-    () => (solid ? planRoute(data) : planRoute(data, obstacles)),
-    [data, obstacles, solid],
+    () => (solid ? planRoute(data) : ambient ? loopRoute(data, obstacles) : planRoute(data, obstacles)),
+    [data, obstacles, solid, ambient],
   )
   const time = useRef(0)
   const playing = active && !!route && playback === 'playing'

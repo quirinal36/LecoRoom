@@ -324,3 +324,48 @@ function automatic(data: TourData, obstacles: Obstacles) {
     },
   }
 }
+
+// A turn on the spot, easing in and out.
+function turning(from: Camera, heading: number, pitch: number) {
+  const angle = delta(from.heading, heading)
+  const duration = Math.abs(angle) < 1 && from.pitch === pitch ? 0 : Math.max(0.6, Math.abs(angle) / 70)
+  const at = (u: number): Camera => ({
+    ...from,
+    heading: (from.heading + angle * u + 360) % 360,
+    pitch: from.pitch + (pitch - from.pitch) * u,
+  })
+  return { duration, sample: (t: number) => at(smooth(clamp(duration ? t / duration : 1, 0, 1))) }
+}
+
+// The route, then a walk back to where it began, turning to face the way it starts,
+// so that playing it again and again never jumps.
+export function loopRoute(data: TourData, obstacles: Obstacles = walkObstacles(data)) {
+  const route = planRoute(data, obstacles)
+  if (!route) return null
+  const start = route.sample(0),
+    end = route.sample(route.duration)
+  const clear = (p: Point) => walkClear(p, obstacles, 0.021)
+  const parts: { duration: number; sample: (t: number) => Camera }[] = [route]
+  let pose = end
+  if (distance(end, start) >= 0.1) {
+    const path = segment(end, start, clear) ? [end, start] : detour(end, start, clear, 0)
+    if (!path || distance(path.at(-1)!, start) > 0.01) return route
+    const back = track(roundCorners(path, clear), end)
+    const turn = turning(pose, back.sample(0).heading, back.sample(0).pitch)
+    parts.push(turn, back)
+    pose = back.sample(back.duration)
+  }
+  parts.push(turning(pose, start.heading, start.pitch))
+  const duration = parts.reduce((sum, p) => sum + p.duration, 0)
+  return {
+    duration,
+    sample(time: number) {
+      let t = Math.max(0, time)
+      for (const part of parts) {
+        if (t < part.duration) return part.sample(t)
+        t -= part.duration
+      }
+      return start
+    },
+  }
+}
