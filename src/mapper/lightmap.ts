@@ -7,8 +7,24 @@ import type { DoorPlan, Layout } from './room'
 export const atlas = 2048
 const density = 72,
   gap = 3
-// A Blender light of one watt per square metre should read as this much in the tour.
+// A Blender light of one watt per square metre should read as this much in the tour,
+// for a lightmap that stores it as `unit`.
 export const exposure = 5.6
+export const unit = 0.5
+
+// The afternoon the daylight bake is lit for. The sun stands so many degrees clockwise from
+// north and above the horizon; it and the sky are as strong as this in Blender's units.
+export const afternoon = { azimuth: 208, elevation: 31, sun: 20, sky: 3, colour: 0xffe9cf }
+// Where the sun is, as a direction in the tour's space: x east, y up, z south.
+export function sunward({ azimuth, elevation } = afternoon) {
+  const a = (azimuth * Math.PI) / 180,
+    e = (elevation * Math.PI) / 180
+  return new T.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e))
+}
+
+// A lightmap as the room's surfaces use it. By day the sun and its shadows are drawn live and
+// the surfaces answer to them, so the map holds all the light except what comes straight from the sun.
+export type Bake = { map: T.Texture; intensity: number; day?: boolean }
 
 // Identifies the arrangement a lightmap was baked for. The tour falls back to live
 // lighting when a partition, a door or a piece of furniture has moved since the bake.

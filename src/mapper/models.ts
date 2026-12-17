@@ -3,7 +3,8 @@ import type { Fixture } from './furniture'
 
 // Parts are fractions of the editable bounding box in local X, floor Y and height.
 // A single coloured instance buffer serves every workstation and its accessories.
-export function models(items: Fixture[]) {
+// By day the room is mirrored in them: laminate, lacquered steel and moulded plastic have a soft sheen.
+export function models(items: Fixture[], day = false) {
   const parts: { id: string; matrix: T.Matrix4; color: number }[] = []
   const charcoal = 0x222b3a,
     metal = 0x596575,
@@ -167,7 +168,7 @@ export function models(items: Fixture[]) {
   }
   const mesh = new T.InstancedMesh(
     new T.BoxGeometry(),
-    new T.MeshStandardMaterial({ roughness: 0.78 }),
+    new T.MeshStandardMaterial({ roughness: day ? 0.5 : 0.78 }),
     parts.length,
   )
   mesh.userData.ids = parts.map((p) => p.id)

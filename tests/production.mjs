@@ -8,6 +8,11 @@ let confirms = 0,
   delayedPayment,
   lookups = 0,
   cookie = ''
+const transfers = new Map()
+const drafts = []
+let nts = 0
+let dropDraftReply = false
+const approval = '000123456789012345678901'
 const cookies = (r) =>
   r.headers
     .getSetCookie()
@@ -34,6 +39,15 @@ const mf = new Miniflare(
           GOOGLE_CLIENT_SECRET: 'local-secret',
           TOSS_CLIENT_KEY: 'test_gck_fake',
           TOSS_SECRET_KEY: 'test_gsk_fake',
+          BAROBILL_MODE: 'test-draft',
+          BAROBILL_CERT_KEY: 'mock-not-a-key',
+          BAROBILL_CORP_NUM: '3778604119',
+          BAROBILL_USER_ID: 'test',
+          BAROBILL_CEO: '대표',
+          BAROBILL_ADDR: '테스트 주소',
+          BAROBILL_CONTACT: '담당자',
+          BAROBILL_EMAIL: 'supplier@example.invalid',
+          BAROBILL_TEST_EMAIL: 'internal@example.invalid',
         },
         outboundService: async (req) => {
           const url = new URL(req.url)
@@ -55,6 +69,10 @@ const mf = new Miniflare(
             if (p.paymentKey === 'decline')
               return Response.json({ code: 'REJECT_CARD_PAYMENT' }, { status: 403 })
             const paid = { ...p, totalAmount: p.amount, method: '카드', status: 'DONE' }
+            if (p.paymentKey.startsWith('transfer-')) {
+              paid.method = '계좌이체'
+              transfers.set(p.paymentKey, paid)
+            }
             if (p.paymentKey === 'delayed_payment') {
               delayedPayment = paid
               return Response.json({ code: 'UNKNOWN_ERROR' }, { status: 503 })
@@ -65,6 +83,29 @@ const mf = new Miniflare(
             assert.equal(req.method, 'GET')
             lookups++
             return Response.json(delayedPayment)
+          }
+          if (url.hostname === 'api.tosspayments.com' && url.pathname.startsWith('/v1/payments/transfer-')) {
+            return Response.json(transfers.get(url.pathname.split('/').at(-1)))
+          }
+          if (url.hostname === 'testws.baroservice.com' && url.pathname === '/TI.asmx') {
+            const xml = await req.text()
+            const response = (name, value) =>
+              new Response(
+                `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${name}Response xmlns="http://ws.baroservice.com/"><${name}Result>${value}</${name}Result></${name}Response></soap:Body></soap:Envelope>`,
+              )
+            if (xml.includes('<RegistTaxInvoiceEX ')) {
+              drafts.push(xml)
+              assert.equal(req.headers.get('SOAPAction'), '"http://ws.baroservice.com/RegistTaxInvoiceEX"')
+              if (dropDraftReply) return new Response('ambiguous', { status: 503 })
+              return response('RegistTaxInvoiceEX', 1)
+            }
+            if (xml.includes('<GetTaxInvoiceStateEX ')) {
+              const key = xml.match(/<MgtKey>([^<]+)<\/MgtKey>/)[1]
+              return response(
+                'GetTaxInvoiceStateEX',
+                `<MgtKey>${key}</MgtKey><BarobillState>${nts ? 3014 : 1000}</BarobillState><NTSSendState>${nts}</NTSSendState><NTSSendKey>${nts === 4 ? approval : ''}</NTSSendKey>`,
+              )
+            }
           }
           throw Error('Unexpected network request ' + url.hostname)
         },
@@ -80,7 +121,14 @@ const post = (path, body, sender = origin) =>
   })
 try {
   const db = await mf.getD1Database('DB')
-  for (const file of ['0001_auth', '0002_booking', '0003_tour', '0004_reminders']) {
+  for (const file of [
+    '0001_auth',
+    '0002_booking',
+    '0003_tour',
+    '0004_reminders',
+    '0005_ai_usage',
+    '0006_barobill',
+  ]) {
     const sql = readFileSync('migrations/' + file + '.sql', 'utf8').replace(/^--.*$/gm, '')
     const statements = sql
       .split(/;(?=\s*(?:CREATE|INSERT|DROP|ALTER|$))/)
@@ -93,6 +141,7 @@ try {
   assert.equal(data.paymentKey, 'test_gck_fake')
   assert.equal(await (await mf.dispatchFetch(origin + '/api/tour')).json(), null)
   assert.equal((await post('/admin/tour', {})).status, 401)
+  assert.equal((await post('/admin/barobill/check', {})).status, 401)
   assert.equal((await post('/local-login', {})).status, 404)
   assert.equal((await post('/orders', {})).status, 401)
   assert.equal((await post('/quotes', {}, 'https://example.org')).status, 403)
@@ -131,6 +180,7 @@ try {
   assert.equal(signedIn.me?.name, '테스트회원')
   assert.equal(signedIn.me?.admin, false)
   assert.equal((await post('/admin/tour', {})).status, 403)
+  assert.equal((await post('/admin/barobill/check', {})).status, 403)
   // Use a separate loopback-only demo session and the in-memory database.
   const local = 'http://127.0.0.1:8787'
   const send = (path, body, session = '') =>
@@ -140,6 +190,7 @@ try {
       body: JSON.stringify(body),
     })
   const demo = cookies(await send('local-login', {}))
+  assert.equal((await (await send('admin/barobill/check', {}, demo)).json()).mode, 'demo')
   const { tsImport } = await import('tsx/esm/api')
   const { initial, publicTour } = await tsImport('../src/mapper/project.ts', import.meta.url)
   const layout = publicTour(initial)
@@ -221,6 +272,92 @@ try {
   assert.equal(confirms, 3)
   assert.equal(lookups, 1)
   console.log('PASS pending widget payment recovered by paymentKey without a second approval')
+  const reserveInvoice = async (days, key) => {
+    const date = new Date(signedIn.now + 86400000 * days + 9 * 3600000)
+    const day = date.toISOString().slice(0, 10)
+    const amount = [0, 6].includes(date.getUTCDay()) ? 891000 : 990000
+    const placed = await post('/orders', {
+      ...evening,
+      proof: 'invoice',
+      amount,
+      items: ['day', 'evening'].map((period) => ({ period, room: 'A', day })),
+      invoice: {
+        company: '대관 & 교육',
+        businessNo: '1234567890',
+        contact: '테스트',
+        ceo: '대표',
+        address: '가상 주소',
+        phone: '01000000000',
+        email: 'customer@example.invalid',
+      },
+    })
+    assert.equal(placed.status, 201)
+    const { id } = await placed.json()
+    const input = { orderId: id, amount, paymentKey: key }
+    for (let i = 0; i < 2; i++)
+      assert.equal((await (await post('/payments/confirm', input)).json()).status, 'confirmed')
+    return {
+      id,
+      amount,
+      row: () => db.prepare("SELECT * FROM jobs WHERE kind='barobill' AND order_id=?").bind(id).first(),
+      tick: (time) => worker.scheduled({ scheduledTime: new Date(day + 'T' + time + ':00+09:00') }),
+    }
+  }
+  const invoice = await reserveInvoice(8, 'transfer-first')
+  await invoice.tick('18:00')
+  assert.equal((await invoice.row()).state, 'pending')
+  assert.equal(drafts.length, 0)
+  await invoice.tick('23:00')
+  assert.equal(drafts.length, 1)
+  assert.equal((await invoice.row()).state, 'draft')
+  assert.ok(drafts[0].includes('<MgtNum>' + invoice.id + '</MgtNum>'))
+  assert.ok(drafts[0].includes('<TotalAmount>' + invoice.amount + '</TotalAmount>'))
+  assert.match(drafts[0], /<IssueTiming>1<\/IssueTiming>/)
+  assert.match(drafts[0], /대관 &amp; 교육/)
+  assert.match(drafts[0], /internal@example.invalid/)
+  assert.doesNotMatch(drafts[0], /customer@example.invalid|RegistAndIssue|ForceIssue/)
+  nts = 1
+  await invoice.tick('23:05')
+  assert.equal((await invoice.row()).state, 'test')
+  nts = 4
+  await invoice.tick('23:10')
+  assert.equal((await invoice.row()).state, 'test_sent')
+  assert.equal((await invoice.row()).nts_key, approval)
+  const customerOrders = await (
+    await mf.dispatchFetch(origin + '/api/orders', { headers: { cookie } })
+  ).text()
+  assert.doesNotMatch(
+    customerOrders,
+    /000123456789012345678901|mock-not-a-key|customer@example.invalid|test-draft/,
+  )
+  assert.match(customerOrders, /test_sent/)
+  const blocked = await reserveInvoice(9, 'transfer-receipt')
+  transfers.get('transfer-receipt').cashReceipts = [{ receiptKey: 'mock' }]
+  await blocked.tick('23:00')
+  assert.equal((await blocked.row()).state, 'review')
+  assert.equal(drafts.length, 1)
+  const legacy = await reserveInvoice(10, 'transfer-legacy')
+  await db
+    .prepare("UPDATE jobs SET invoice_mode=NULL WHERE kind='barobill' AND order_id=?")
+    .bind(legacy.id)
+    .run()
+  await legacy.tick('23:00')
+  assert.equal((await legacy.row()).state, 'review')
+  assert.equal(drafts.length, 1)
+  const lost = await reserveInvoice(11, 'transfer-lost')
+  dropDraftReply = true
+  await lost.tick('23:00')
+  assert.equal((await lost.row()).state, 'unknown')
+  nts = 0
+  await lost.tick('23:05')
+  assert.equal((await lost.row()).state, 'draft')
+  nts = 5
+  await lost.tick('23:10')
+  assert.equal((await lost.row()).state, 'send_failed')
+  assert.equal(drafts.length, 2)
+  console.log(
+    'PASS one Barobill draft after final slot, internal test email, rechecked transfer, NTS sync and private metadata',
+  )
   // Signing out must end the session on the server, not only clear the browser cookie.
   const out = await post('/auth/sign-out', {})
   assert.ok(out.ok)

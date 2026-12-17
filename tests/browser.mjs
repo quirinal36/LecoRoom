@@ -18,7 +18,7 @@ try {
   page.on('console', (msg) => {
     if (msg.type() === 'error') issues.push(msg.text().slice(0, 220))
   })
-  page.setDefaultTimeout(6500)
+  page.setDefaultTimeout(Number(process.env.BROWSER_TEST_TIMEOUT_MS || 6500))
   await page.goto('/')
   await page.locator('.board').waitFor()
   await page.evaluate(() => document.fonts.ready)
@@ -96,6 +96,8 @@ try {
     await page.getByText('취소 완료').first().waitFor()
     await click('닫기')
     await click('운영 관리')
+    await click('바로빌 연결 · 인증서 · 잔액 확인')
+    await page.getByText('로컬 데모에서는 바로빌을 호출하지 않습니다.').waitFor()
     await click('선택한 구간 차단')
     await click('차단 해제')
     await page.getByText('선택한 구간 차단').waitFor()

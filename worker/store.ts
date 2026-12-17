@@ -103,7 +103,9 @@ export function publicOrder(row: Row, now = Date.now()): Order {
 }
 export async function orders(db: D1Database, owner?: string) {
   const where = owner ? 'WHERE owner=?' : ''
-  const query = db.prepare(`SELECT *, (SELECT json_group_array(json_object('kind',kind,'state',state))
+  const details = owner ? '' : ",'mode',invoice_mode,'approval',nts_key,'result',nts_result"
+  const query =
+    db.prepare(`SELECT *, (SELECT json_group_array(json_object('kind',kind,'state',state${details}))
     FROM jobs WHERE order_id=orders.id) jobList FROM orders ${where} ORDER BY created DESC LIMIT 100`)
   const result = await (owner ? query.bind(owner) : query).all<Row & { jobList: string }>()
   return result.results.map((r) => publicOrder({ ...r, jobs: JSON.parse(r.jobList) }))

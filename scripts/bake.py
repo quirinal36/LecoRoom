@@ -3,16 +3,20 @@
 # The scene file comes from scripts/bake-export.ts. Lengths are metres and powers are
 # Blender watts; the tour scales the result with `exposure` in src/mapper/lightmap.ts.
 import json
+import math
 import os
 import sys
 
 import bpy
 import numpy as np
+from mathutils import Vector
 
 source, target, *rest = sys.argv[sys.argv.index('--') + 1:]
 samples = int(rest[0]) if rest else 384
 data = json.load(open(source, encoding='utf-8'))
 size = data['atlas']
+# With a sun, the room is baked for an afternoon: the tour draws the sunlight itself.
+day = data.get('sun')
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -79,6 +83,7 @@ image = bpy.data.images.new('lightmap', size, size, alpha=False, float_buffer=Tr
 image.colorspace_settings.name = 'Non-Color'
 room = build('room', data['surfaces'], image)
 build('blockers', data['blockers'])
+lamps = []
 
 
 def lamp(name, x, y, power, shape, width, length=None):
@@ -92,6 +97,7 @@ def lamp(name, x, y, power, shape, width, length=None):
     item = bpy.data.objects.new(name, light)
     item.location = place(x, data['ceiling'] - 0.07, y)
     scene.collection.objects.link(item)
+    lamps.append(item)
 
 
 for p in data['lights']['panels']:
@@ -99,35 +105,62 @@ for p in data['lights']['panels']:
 for p in data['lights']['spots']:
     lamp('spot', p['x'], p['y'], 11, 'DISK', 0.14)
 
-# An overcast sky through the windows.
+# The sky through the windows: overcast, or the blue of a clear afternoon.
 world = bpy.data.worlds.new('sky')
 world.use_nodes = True
 sky = world.node_tree.nodes['Background']
-sky.inputs['Color'].default_value = (0.82, 0.9, 1.0, 1.0)
-sky.inputs['Strength'].default_value = 1.2
+sky.inputs['Color'].default_value = (0.7, 0.84, 1.0, 1.0) if day else (0.82, 0.9, 1.0, 1.0)
+sky.inputs['Strength'].default_value = day['sky'] if day else 1.2
 scene.world = world
 
 bake = scene.render.bake
-bake.use_pass_direct = bake.use_pass_indirect = True
 bake.use_pass_color = False
 bake.margin = 6
 bpy.context.view_layer.objects.active = room
 room.select_set(True)
-bpy.ops.object.bake(type='DIFFUSE')
+
+
+def gather(direct, indirect):
+    bake.use_pass_direct, bake.use_pass_indirect = direct, indirect
+    bpy.ops.object.bake(type='DIFFUSE')
+    pixels = np.empty(size * size * 4, dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+    return pixels.reshape(size, size, 4)[:, :, :3].copy()
+
+
+light = gather(True, True)
+if day:
+    # Only what the sunlight gives after its first bounce. The patches of sun themselves are
+    # left out, because the tour draws them, and their shadows, sharper than a lightmap can.
+    sun = bpy.data.lights.new('sun', 'SUN')
+    sun.energy = day['sun']
+    sun.color = day['color']
+    sun.angle = math.radians(2)
+    item = bpy.data.objects.new('sun', sun)
+    item.rotation_euler = Vector(place(*day['toward'])).to_track_quat('Z', 'Y').to_euler()
+    scene.collection.objects.link(item)
+    for other in lamps:
+        other.hide_render = True
+    sky.inputs['Strength'].default_value = 0
+    bounce = gather(False, True)
+    print('sunlight after a bounce: median %.3f of %.3f' % (
+        np.median(bounce[bounce.sum(axis=2) > 0]), np.median(light[light.sum(axis=2) > 0])))
+    light += bounce
 
 # Light is stored as an sRGB picture: one watt per square metre maps to `unit`, and
 # anything brighter than 1 / unit clips, which only happens right under a lamp.
+# By day the windows are brighter than any lamp, so the unit is whatever keeps them in range.
 unit = 0.5
-pixels = np.empty(size * size * 4, dtype=np.float32)
-image.pixels.foreach_get(pixels)
-light = np.clip(pixels.reshape(size, size, 4)[:, :, :3] * unit, 0, 1)
+if day:
+    unit = min(unit, round(0.98 / float(np.percentile(light[light.sum(axis=2) > 0], 99.8)), 3))
+light = np.clip(light * unit, 0, 1)
 # A one-texel blur takes off the last of the sampling noise.
 for axis in (0, 1):
     light = 0.25 * np.roll(light, 1, axis) + 0.5 * light + 0.25 * np.roll(light, -1, axis)
 light = light.reshape(-1, 3)
 seen = light[light.sum(axis=1) > 0]
-print('lightmap: median %.3f, 95th percentile %.3f, clipped %.2f%%' % (
-    np.median(seen), np.percentile(seen, 95), 100 * (seen >= 1).mean()))
+print('lightmap: unit %.3f, median %.3f, 95th percentile %.3f, clipped %.2f%%' % (
+    unit, np.median(seen), np.percentile(seen, 95), 100 * (seen >= 1).mean()))
 encoded = np.where(light <= 0.0031308, light * 12.92, 1.055 * light ** (1 / 2.4) - 0.055)
 picture = bpy.data.images.new('picture', size, size, alpha=False)
 picture.pixels.foreach_set(np.c_[encoded, np.ones(len(encoded))].astype(np.float32).ravel())
@@ -135,6 +168,6 @@ picture.filepath_raw = os.path.abspath(target)
 picture.file_format = 'JPEG'
 picture.save(quality=88)
 with open(os.path.splitext(target)[0] + '.json', 'w', encoding='utf-8') as stamp:
-    json.dump({'stamp': data['stamp']}, stamp)
+    json.dump({'stamp': data['stamp'], **({'unit': unit} if day else {})}, stamp)
     stamp.write('\n')
 print('saved', target)

@@ -28,6 +28,7 @@ export interface Env {
   BAROBILL_ADDR?: string
   BAROBILL_CONTACT?: string
   BAROBILL_EMAIL?: string
+  BAROBILL_TEST_EMAIL?: string
   BAROBILL_MODE?: string
   // CLRouter key for the lobby guide's AI answers. Without it the guide answers by rule only.
   CLROUTER_API_KEY?: string

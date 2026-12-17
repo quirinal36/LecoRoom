@@ -187,6 +187,13 @@ const jobLabels: Record<string, string> = {
   review: '확인 필요',
   accepted: '접수',
   issued: '발급',
+  draft: '임시저장 · 담당자 확인 대기',
+  unknown: '발급 결과 확인 중',
+  sending: '국세청 전송 중',
+  sent: '국세청 전송 완료',
+  test_sent: '테스트 전송 완료',
+  send_failed: '국세청 전송 실패 · 확인 필요',
+  revoked: '발급 취소',
   pending: '대기',
   processing: '처리 중',
   failed: '실패',
@@ -196,8 +203,63 @@ const jobKinds: Record<string, string> = {
   solapi: '예약 알림',
   remind7: '7일 전 알림',
   remind1: '1일 전 알림',
-  barobill: '바로빌',
+  barobill: '전자세금계산서',
 }
+const barobillModes: Record<string, string> = {
+  demo: '로컬 데모에서는 바로빌을 호출하지 않습니다.',
+  disabled: '연동이 꺼져 있습니다. 세금계산서 신청 건은 별도 확인이 필요합니다.',
+  incomplete: '공급자 정보, 연동인증키, 결제 환경과 테스트 수신 주소를 확인해 주세요.',
+  'test-draft': '테스트 서버 · 임시저장',
+  'live-draft': '운영 서버 · 임시저장',
+  test: '테스트 서버 · 자동발급',
+  'live-on-use': '운영 서버 · 자동발급',
+}
+function BarobillCheck() {
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function check() {
+    setBusy(true)
+    try {
+      const data = await api<{
+        mode: string
+        certificate?: boolean | null
+        expires?: string | null
+        balance?: number | null
+      }>('/admin/barobill/check', {})
+      const details = [barobillModes[data.mode]]
+      if (data.certificate !== undefined) {
+        details.push(
+          data.certificate === true
+            ? '인증서 사용 가능'
+            : data.certificate === false
+              ? '인증서 확인 필요'
+              : '인증서 조회 실패',
+        )
+        if (data.expires) details.push('만료일 ' + data.expires)
+        details.push(data.balance == null ? '잔액 조회 실패' : '잔액 ' + won(data.balance))
+      }
+      setStatus(details.join(' · '))
+    } catch (error) {
+      setStatus(errorText(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section>
+      <h3>전자세금계산서</h3>
+      <button className="outline full" disabled={busy} onClick={check}>
+        {busy ? '조회 중…' : '바로빌 연결 · 인증서 · 잔액 확인'}
+      </button>
+      {status && (
+        <p className="notice" role="status">
+          {status}
+        </p>
+      )}
+    </section>
+  )
+}
+
 export function History({
   v,
   admin,
@@ -295,6 +357,7 @@ export function History({
                 </button>
               </p>
             ))}
+          <BarobillCheck />
           <h3>최근 주문</h3>
         </>
       )}
@@ -316,9 +379,31 @@ export function History({
             {proofs[o.proof]} <b>{won(o.amount)}</b>
           </p>
           {o.jobs?.map((j) => (
-            <small key={j.kind}>
-              {jobKinds[j.kind]} · {jobLabels[j.state]}　
-            </small>
+            <div key={j.kind}>
+              <small>
+                {jobKinds[j.kind]} · {jobLabels[j.state] ?? '확인 필요'}
+                {admin && j.mode?.startsWith('test') && ' (테스트)'}
+              </small>
+              {admin && j.kind === 'barobill' && j.state === 'draft' && j.mode && (
+                <p className="notice">
+                  바로빌 세금계산서 → 임시보관함에서 주문번호와 금액을 확인한 뒤 발급해 주세요.{' '}
+                  <a
+                    className="textButton"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={
+                      j.mode === 'test-draft'
+                        ? 'https://test.barobill.co.kr/'
+                        : 'https://www.barobill.co.kr/main/'
+                    }
+                  >
+                    {j.mode === 'test-draft' ? '테스트 바로빌 열기' : '바로빌 열기'}
+                  </a>
+                </p>
+              )}
+              {admin && j.approval && <small>국세청 승인번호 {j.approval}</small>}
+              {admin && j.state === 'send_failed' && j.result && <small>전송 결과 코드 {j.result}</small>}
+            </div>
           ))}
           {o.receipt && (
             <a className="textButton" target="_blank" rel="noreferrer" href={o.receipt}>

@@ -1,12 +1,14 @@
 import { BookingError, type Order } from '../src/lib/booking'
 import type { Env } from './env'
 import { getOrder, publicOrder, type Row } from './store'
+import { invoiceSchedule } from './barobill'
 
 type Payment = {
   paymentKey: string
   orderId: string
   status: string
   totalAmount: number
+  balanceAmount?: number
   method: string
   receipt?: { url: string }
   cashReceipt?: unknown
@@ -62,7 +64,30 @@ async function request(env: Env, input: Confirmation | string): Promise<Payment 
   return null
 }
 
-async function settle(db: D1Database, order: Row, p: Payment | null): Promise<Order> {
+function eligible(p: Payment) {
+  return (
+    p.method === '계좌이체' &&
+    !p.cashReceipt &&
+    !p.cashReceipts?.length &&
+    (p.balanceAmount === undefined || p.balanceAmount === p.totalAmount)
+  )
+}
+
+export async function invoicePaymentValid(env: Env, order: Row) {
+  if (!order.payment_key || order.demo) return false
+  const p = await request(env, order.payment_key)
+  return (
+    !!p &&
+    p.status === 'DONE' &&
+    p.orderId === order.id &&
+    p.paymentKey === order.payment_key &&
+    p.totalAmount === order.amount &&
+    eligible(p)
+  )
+}
+
+async function settle(env: Env, order: Row, p: Payment | null): Promise<Order> {
+  const db = env.DB
   const current = () => getOrder(db, order.id, order.owner).then((r) => publicOrder(r))
   if (!p || p.orderId !== order.id || p.paymentKey !== order.payment_key || p.totalAmount !== order.amount)
     return current()
@@ -75,15 +100,14 @@ async function settle(db: D1Database, order: Row, p: Payment | null): Promise<Or
   }
   if (p.status !== 'DONE') return current()
   const receipt = p.receipt?.url?.startsWith('https://') ? p.receipt.url : null
-  const invoiceEligible = p.method === '계좌이체' && !p.cashReceipt && !p.cashReceipts?.length
   const now = Date.now()
-  const job = (kind: string, state: string) =>
+  const job = (kind: string, state: string, mode: string | null = null, due: number | null = null) =>
     db
       .prepare(
-        `INSERT OR IGNORE INTO jobs(id,order_id,kind,state,updated)
-    SELECT ?,id,?,?,? FROM orders WHERE id=? AND status='confirmed'`,
+        `INSERT OR IGNORE INTO jobs(id,order_id,kind,state,updated,invoice_mode,due_at)
+    SELECT ?,id,?,?,?,?,? FROM orders WHERE id=? AND status='confirmed'`,
       )
-      .bind(kind + '-' + order.id, kind, order.demo ? 'demo' : state, now, order.id)
+      .bind(kind + '-' + order.id, kind, order.demo ? 'demo' : state, now, mode, due, order.id)
   const operations = [
     db
       .prepare(
@@ -92,7 +116,10 @@ async function settle(db: D1Database, order: Row, p: Payment | null): Promise<Or
       .bind(now, receipt, order.id, p.paymentKey),
     job('solapi', 'pending'),
   ]
-  if (order.proof === 'invoice') operations.push(job('barobill', invoiceEligible ? 'pending' : 'review'))
+  if (order.proof === 'invoice') {
+    const schedule = eligible(p) ? invoiceSchedule(env, tossMode(env), order) : null
+    operations.push(job('barobill', schedule ? 'pending' : 'review', schedule?.mode, schedule?.due))
+  }
   await db.batch(operations)
   return current()
 }
@@ -128,10 +155,10 @@ export async function confirm(env: Env, owner: string, input: Confirmation, demo
         method: row.proof === 'card' ? '카드' : '계좌이체',
       }
     : await request(env, input)
-  return settle(db, row, result)
+  return settle(env, row, result)
 }
 
 export async function reconcile(env: Env, row: Row) {
   if (row.demo || row.status !== 'confirming' || !row.payment_key) return publicOrder(row)
-  return settle(env.DB, row, await request(env, row.payment_key))
+  return settle(env, row, await request(env, row.payment_key))
 }

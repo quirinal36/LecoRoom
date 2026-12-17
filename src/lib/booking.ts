@@ -156,7 +156,13 @@ export interface Order {
   proof: Proof
   status: keyof typeof statuses
   receipt?: string
-  jobs?: { kind: string; state: string }[]
+  jobs?: {
+    kind: string
+    state: string
+    mode?: string | null
+    approval?: string | null
+    result?: string | null
+  }[]
 }
 export interface Snapshot {
   now: number

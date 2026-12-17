@@ -12,11 +12,12 @@ import {
   type Snapshot,
 } from '../src/lib/booking'
 import { actor, admin, auth, member, providers } from './auth'
+import { checkBarobill } from './barobill'
 import { uid, type Bindings, type Env } from './env'
 import { processJobs, scheduled } from './jobs'
 import { models } from './clrouter'
 import { ask, usage } from './concierge'
-import { confirm, tossKey } from './payments'
+import { confirm, tossKey, tossMode } from './payments'
 import { makePDF } from './pdf'
 import { getQuote, limit, newQuote, sendQuote } from './quotes'
 import { conflict, expire, getOrder, hold, orders, taken } from './store'
@@ -181,6 +182,11 @@ app.get('/admin', async (c) => {
     'SELECT day,room,period FROM slots WHERE order_id IS NULL ORDER BY day',
   ).all()
   return c.json({ blocks: blocks.results, orders: await orders(c.env.DB) })
+})
+app.post('/admin/barobill/check', async (c) => {
+  const user = admin(c)
+  await limit(c, 'barobill-check', 10, user.id)
+  return c.json(await checkBarobill(c.env, tossMode(c.env), c.var.demo))
 })
 // What the AI guide has cost and how much budget is left; ?models=1 adds the models the key may use.
 app.get('/admin/ai', async (c) => {

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { columns, depth, topWidth, type Segment } from './room'
 import type { Fixture } from './furniture'
-import { exposure } from './lightmap'
+import type { Bake } from './lightmap'
 
 const size = 512
 type Finish = 'floor' | 'carpet' | 'paint' | 'wallpaper' | 'tile' | 'ceiling'
@@ -89,7 +89,18 @@ function pixels(kind: Finish) {
   return bytes
 }
 
-export function finish(kind: Finish, tint = 0xffffff, light?: T.Texture) {
+// How matt each finish is by day, when the room is mirrored in it: the floor tiles and the
+// glazed wall tiles show the windows and the lamps, paint and ceiling board only a sheen.
+const matt: Record<Finish, number> = {
+  floor: 0.2,
+  tile: 0.3,
+  paint: 0.86,
+  wallpaper: 0.9,
+  ceiling: 0.95,
+  carpet: 1,
+}
+
+export function finish(kind: Finish, tint = 0xffffff, light?: Bake) {
   const map = new T.DataTexture(pixels(kind), size, size)
   map.colorSpace = T.SRGBColorSpace
   map.wrapS = T.RepeatWrapping
@@ -99,9 +110,24 @@ export function finish(kind: Finish, tint = 0xffffff, light?: T.Texture) {
   map.minFilter = T.LinearMipmapLinearFilter
   map.anisotropy = 4
   map.needsUpdate = true
+  // By day the bake leaves the sunlight out, and the surface takes it, and the room's reflection, live.
+  if (light?.day)
+    return new T.MeshStandardMaterial({
+      map,
+      color: tint,
+      lightMap: light.map,
+      lightMapIntensity: light.intensity,
+      roughness: matt[kind],
+      ...(kind === 'floor' || kind === 'tile' ? { bumpMap: map, bumpScale: 0.002 } : {}),
+    })
   // Baked surfaces already hold their lighting, so the lamps are not evaluated on them.
   if (light)
-    return new T.MeshBasicMaterial({ map, color: tint, lightMap: light, lightMapIntensity: exposure })
+    return new T.MeshBasicMaterial({
+      map,
+      color: tint,
+      lightMap: light.map,
+      lightMapIntensity: light.intensity,
+    })
   // Only the floor has a sheen. Matt paint, tile and ceiling board skip the specular
   // term, which roughly halves the cost of every lamp on most of the screen.
   return kind === 'floor'

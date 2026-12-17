@@ -2,6 +2,7 @@ import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { buildOutside } from './outside'
+import { buildStreet, type Outlook } from './street'
 import {
   bottomWidth,
   ceiling,
@@ -19,10 +20,12 @@ import {
 import type { Camera } from './project'
 import type { Fixture } from './furniture'
 import { models } from './models'
+import { shaped, shapes } from './shapes'
 import { screens } from './screens'
 import { walkArea } from './navigation'
 import { film, finish, floorShade, floorUV, paneUV, wallUV } from './finishes'
-import { stamp, unwrap } from './lightmap'
+import { exposure, stamp, unit, unwrap, type Bake } from './lightmap'
+import { createDaylight } from './daylight'
 import { buildGuide, type Films } from '../tour/npc'
 import { buildCounter } from '../tour/counter'
 
@@ -92,7 +95,7 @@ export function buildRoom(
   items: Fixture[],
   visitor: boolean,
   reflections: T.Texture,
-  light?: T.Texture,
+  light?: Bake,
 ) {
   const group = new T.Group()
   const { walls, doors } = structure(layout, show, settings)
@@ -113,14 +116,15 @@ export function buildRoom(
     new T.MeshStandardMaterial({
       color,
       roughness: 0.14,
-      envMap: reflections,
-      envMapIntensity: 3,
+      // By day the scene supplies the room itself to mirror.
+      ...(light?.day ? {} : { envMap: reflections, envMapIntensity: 3 }),
       transparent: true,
       opacity,
       depthWrite: false,
     })
+  // By day a photograph of the street stands behind the windows, and the glass is all but clear.
   const pane = glazing(0x9db3ae, 0.16),
-    daylight = glazing(0xb6c7d6, 0.3),
+    daylight = light?.day ? glazing(0xc3d0da, 0.14) : glazing(0xb6c7d6, 0.3),
     frost = film()
   function box(
     x: number,
@@ -210,7 +214,7 @@ export function buildRoom(
         group.add(lamp)
       }
   }
-  const mauve = new T.MeshLambertMaterial({ color: 0x7d6a70 })
+  const mauve = new (light?.day ? T.MeshStandardMaterial : T.MeshLambertMaterial)({ color: 0x7d6a70 })
   for (const segment of walls) {
     const { x, y, x2, y2, kind } = segment
     const { length, angle, trim, flush } = wallSpan(segment)
@@ -318,6 +322,19 @@ export function buildRoom(
     for (const edge of [0.06, size - 0.06]) along(edge, 0.02, 0.055, 2.07, frame)
     for (const base of [0.02, 2.03]) along(middle, base, size - 0.08, 0.06, frame)
     along(size - 0.14, 0.93, 0.135, 0.045, 0x172536, 0.16)
+    // The way in opens on the building's corridor, where no sun or sky reaches. Unseen itself,
+    // this keeps both from coming in through the glass door.
+    if (glass && light?.day)
+      box(
+        x + dx / 2 - Math.sin(rad) * 0.5,
+        y + dy / 2 + Math.cos(rad) * 0.5,
+        0,
+        size + 1.6,
+        0.05,
+        ceiling,
+        new T.MeshBasicMaterial({ color: 0, colorWrite: false, depthWrite: false }),
+        rad,
+      )
   }
   if (light) unwrap(group)
   return group
@@ -372,7 +389,9 @@ export function createScene(
   pov: boolean,
   walking = false,
   visitor = false,
-  baked?: { url: string; stamp: string },
+  // `unit` is how the bake stores its light; `day` that it was made for the afternoon, when
+  // `street` is the photograph of what the east windows look out on.
+  baked?: { url: string; stamp: string; unit?: number; day?: boolean; street?: Outlook },
   // Called once the room looks as it will stay: with its baked light, or without any to wait for.
   ready?: () => void,
 ) {
@@ -416,10 +435,19 @@ export function createScene(
   sun.position.set(2, 14, 10)
   sun.target.position.copy(center)
   scene.add(sun, sun.target, sky)
+  // The lights that stand in for a bake.
+  const lamps: T.Light[] = [sun, sky]
+  let day: ReturnType<typeof createDaylight> | undefined
+  let street: ReturnType<typeof buildStreet> | undefined
   if (pov) {
     scene.background = new T.Color(0xe2effc)
-    // The street the windows look out on.
-    scene.add(buildOutside())
+    // The street the windows look out on: under the afternoon sun, or else painted with its own light.
+    if (baked?.day) street = buildStreet(baked.street)
+    scene.add(street?.group ?? buildOutside())
+    if (street && camera instanceof T.PerspectiveCamera) {
+      scene.background = street.sky
+      day = createDaylight(renderer, scene, camera, street, reflections.texture)
+    }
     // Wide soft cones shine down, so walls darken toward the ceiling. Four lamps stand in
     // for the sixteen panels: the room looks the same, and every light is paid for per pixel.
     for (const x of [3.2, 9.9])
@@ -428,6 +456,7 @@ export function createScene(
         lamp.position.set(x, ceiling - 0.06, z)
         lamp.target.position.set(x, 0, z)
         scene.add(lamp, lamp.target)
+        lamps.push(lamp)
       }
   } else {
     renderer.shadowMap.enabled = true
@@ -456,7 +485,8 @@ export function createScene(
   }
   function draw() {
     guide?.pose(performance.now() / 1000, camera.position.x, camera.position.z)
-    renderer.render(scene, camera)
+    if (day?.lit) day.render()
+    else renderer.render(scene, camera)
     after?.()
     if (!controls) return
     for (const c of cameras) {
@@ -471,6 +501,7 @@ export function createScene(
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
     renderer.setSize(w, h, false)
+    day?.resize(w, h)
     if (camera instanceof T.OrthographicCamera) {
       const span = visitor ? Math.max(12.8, (17.4 * h) / w) : Math.max(16, (19 * h) / w)
       camera.top = span / 2
@@ -507,7 +538,12 @@ export function createScene(
     setRoom(layout: Layout, doors: DoorPlan, show: boolean, items: Fixture[] = [], published = items) {
       latest = [layout, doors, show, items, published]
       // Use the bake only for the arrangement it was made for.
-      const lit = show && baked?.stamp === stamp(layout, doors, published) ? light : undefined
+      const map = show && baked?.stamp === stamp(layout, doors, published) ? light : undefined
+      const lit: Bake | undefined = map && {
+        map,
+        intensity: (exposure * unit) / (baked?.unit ?? unit),
+        day: !!day,
+      }
       if (room) {
         scene.remove(room)
         dispose(room)
@@ -515,8 +551,13 @@ export function createScene(
       room = new T.Group()
       const shell = buildRoom(layout, doors, show, pov, items, visitor, reflections.texture, lit)
       if (visitor && !pov) shell.scale.y = 0.24
-      furniture = models(items)
+      // By day the workstations of room 2 stand in their real shapes; the rest are still drawn as boxes.
+      const fine = lit?.day
+        ? items.filter((f) => shaped.includes(f.kind) && walkArea(layout, f) === '방 2')
+        : []
+      furniture = models(fine.length ? items.filter((f) => !fine.includes(f)) : items, lit?.day)
       room.add(shell, furniture, screens(items))
+      if (fine.length) room.add(shapes(fine))
       for (const f of items) {
         if (f.kind !== 'counter') continue
         const desk = buildCounter(f, reflections.texture, () => closed || draw())
@@ -526,6 +567,7 @@ export function createScene(
         room.add(desk)
       }
       scene.add(room)
+      day?.light(!!lit, layout, room, lamps)
       draw()
     },
     pick(clientX: number, clientY: number): string | undefined {
@@ -638,6 +680,8 @@ export function createScene(
       guide?.dispose()
       after = undefined
       controls?.dispose()
+      day?.dispose()
+      street?.close()
       sun.shadow.dispose()
       reflections.dispose()
       light?.dispose()
@@ -646,6 +690,15 @@ export function createScene(
       renderer.dispose()
     },
   }
+  // The street's photograph arrives on its own. The floor and the glass mirror it once it has, and
+  // the room does not look as it will stay until then.
+  const photo = street?.arrived
+  photo?.then(() => {
+    if (closed) return
+    day?.renew()
+    draw()
+  })
+  const settled = () => (photo ? void photo.then(() => closed || ready?.()) : ready?.())
   if (baked && pov)
     new T.TextureLoader().load(
       baked.url,
@@ -655,11 +708,11 @@ export function createScene(
         texture.channel = 1
         light = texture
         if (latest) world.setRoom(...latest)
-        ready?.()
+        settled()
       },
       undefined,
-      () => closed || ready?.(),
+      () => closed || settled(),
     )
-  else ready?.()
+  else settled()
   return world
 }

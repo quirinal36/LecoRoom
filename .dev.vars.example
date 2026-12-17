@@ -25,6 +25,7 @@ BAROBILL_CEO=
 BAROBILL_ADDR=
 BAROBILL_CONTACT=
 BAROBILL_EMAIL=
+BAROBILL_TEST_EMAIL=
 # CLRouter key (plx_...) for the lobby guide's AI answers. Server only. Leave empty for the rule-based guide.
 # The local demo (npm run dev) never calls CLRouter; use npm run dev:auth to try it.
 CLROUTER_API_KEY=
