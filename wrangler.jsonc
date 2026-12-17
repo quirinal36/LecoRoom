@@ -31,4 +31,10 @@
   ],
   "triggers": { "crons": ["*/5 * * * *"] },
   "minify": true,
+  "observability": {
+    "logs": {
+      "enabled": false,
+      "invocation_logs": true,
+    },
+  },
 }
