@@ -300,7 +300,32 @@ const places: [RegExp, Place, string][] = [
 ]
 
 // Questions whose answers are the facts the AI guide is given, so both guides say the same.
-export const topics = ['요금 알려줘', '운영 시간', 'PC 사양', '정원', '주차', '환불', '문의']
+export const topics = ['요금 알려줘', '운영 시간', 'PC 사양', '정원', '주차', '편의 서비스', '환불', '문의']
+
+const amenities: [RegExp, string][] = [
+  [/정수기|냉온수|냉수|온수|찬물|뜨거운\s*물|마실\s*물/, '정수기에서 냉수와 온수를 이용할 수 있어요.'],
+  [/와이\s*파이|wi[\s-]?fi|무선\s*인터넷/, '와이파이를 이용할 수 있어요.'],
+  [/다과|음료|간식|마실\s*거/, '예약하신 분들께는 다과와 음료를 제공해 드려요.'],
+  [
+    /복합기|팩스|fax|프린[트터]|출력|인쇄|복사기/,
+    '필요하시면 복합기로 문서를 출력하거나 팩스를 보낼 수 있어요.',
+  ],
+]
+
+export function asksRestroomCode(text: string) {
+  const compact = text.replace(/\s/g, '')
+  return /화장실[의은는에]?(?:출입)?(?:문|도어락)?(?:잠금)?(?:비밀번호|비번|암호|번호|코드)|(?:restroom|toilet|bathroom)(?:door|access)?(?:password|passcode|code|pin)/i.test(
+    compact,
+  )
+}
+
+function amenityAnswers(text: string) {
+  if (/견적서|영수증/.test(text)) return []
+  const all = /편의|부대\s*시설|제공\s*서비스|예약\s*혜택/.test(text)
+  const answers = amenities.filter(([pattern]) => all || pattern.test(text)).map(([, answer]) => answer)
+  if (asksRestroomCode(text)) answers.push('화장실 비밀번호는 0201이에요.')
+  return answers
+}
 
 // A message that is nothing but a yes or a no. Anything more is read for what it asks.
 const whole = (words: string) => new RegExp('^(?:(?:' + words + ')(?:[\\s,.!~^ㅎㅋ]+|$))+$')
@@ -372,6 +397,16 @@ export function respond(input: string, asked: Context): Turn {
   if (/다른\s*날|날짜\s*(추가|변경|더)|더\s*(고를|담|추가)/.test(text))
     return askDay('추가할 날짜를 알려주세요. “20일부터 22일까지”처럼 기간으로 말씀하셔도 돼요.')
 
+  const directions = /위치|주소|오시는|찾아가|가는\s*길|지도|길찾기/.test(text)
+  const locationAnswer = () =>
+    turn(
+      ['렛츠코딩라운지 주소는 ' + venue.address + '예요.', venue.parking],
+      menu,
+      directions ? [{ type: 'open', screen: 'directions' }] : [],
+    )
+  if (/주차|출차/.test(text)) return directions ? locationAnswer() : turn([venue.parking])
+  const services = amenityAnswers(text)
+  if (services.length) return turn(services, idleChips(c.items))
   const { days, invalid, outside } = parseDays(text, c.now)
   const wanted = parsePeriods(text)
   const asking = /얼마|요금|가격|비용|가능|비어|있나|되나|\?/.test(text)
@@ -466,18 +501,7 @@ export function respond(input: string, asked: Context): Turn {
     if (/투어|구경|둘러/.test(text) && !/안\s*(?:할|볼|해|둘러|구경)|않|말고|싫|나중/.test(text))
       return tour()
   }
-  const directions = /위치|주소|오시는|찾아가|가는\s*길|지도|길찾기/.test(text)
-  if (directions || /어디|주차/.test(text))
-    return turn(
-      [
-        '렛츠코딩라운지 주소는 ' + venue.address + '예요.',
-        /주차/.test(text)
-          ? '주차는 ' + company.phone + '으로 문의해 주시면 안내해 드릴게요.'
-          : '찾아오시는 길이 궁금하면 ' + company.phone + '으로 전화 주세요.',
-      ],
-      menu,
-      directions ? [{ type: 'open', screen: 'directions' }] : [],
-    )
+  if (directions || /어디/.test(text)) return locationAnswer()
   if (/사양|스펙|pc|컴퓨터|장비|모니터|프로그램|소프트웨어/.test(text))
     return turn(
       [

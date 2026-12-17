@@ -161,6 +161,36 @@ test('a yes to the offered tour starts it, and only right after the offer', () =
   answerOf('시작해줘'.repeat(30))
   assert.ok(performance.now() - began < 50)
 })
+test('only explicit restroom code requests receive the code, including its leading zero', () => {
+  for (const message of ['화장실 비밀번호 알려줘', '화장실 비번이 뭐예요?', '화장실 문 잠금번호']) {
+    assert.match(respond(message, ctx()).say.join(' '), /화장실 비밀번호는 0201/)
+  }
+  for (const message of ['편의 서비스', '화장실 어디예요?', '와이파이 비밀번호', '화장실과 와이파이 비번']) {
+    assert.doesNotMatch(respond(message, ctx()).say.join(' '), /0201/)
+  }
+})
+test('amenities can be requested together or individually without starting a booking', () => {
+  const overview = respond('편의 서비스가 뭐가 있나요?', ctx()).say.join(' ')
+  for (const [message, pattern] of [
+    ['냉온수 정수기 있어요?', /정수기.*냉수.*온수/],
+    ['Wi-Fi 되나요?', /와이파이/],
+    ['예약하면 간식도 주나요?', /예약하신 분들께.*다과와 음료/],
+    ['FAX 가능한가요?', /복합기.*출력.*팩스/],
+  ] as const) {
+    const answer = respond(message, ctx())
+    assert.match(overview, pattern)
+    assert.match(answer.say.join(' '), pattern)
+    assert.deepEqual(answer.effects, [])
+  }
+  assert.match(respond('와이파이랑 출력 되나요?', ctx()).say.join(' '), /와이파이.*출력/)
+})
+test('parking fees and directions explain how to leave free of charge', () => {
+  for (const message of ['주차 요금 얼마예요?', '무료 출차 가능한가요?', '오시는 길', '위치와 주차 비용']) {
+    const answer = respond(message, ctx()).say.join(' ')
+    assert.match(answer, /지하 1층과 지하 2층.*유료/)
+    assert.match(answer, /학원에서 주차 등록.*무료로 출차/)
+  }
+})
 test('questions about the space are answered and the tour follows along', () => {
   assert.match(respond('요금 알려줘', ctx()).say[0], /데이\(09:00 – 18:00\) 평일 660,000원, 주말 594,000원/)
   assert.deepEqual(respond('A실 보여줘', ctx()).effects, [{ type: 'go', place: '방 3' }])

@@ -28,6 +28,10 @@ export function Directions() {
     <>
       <b>{company.service}</b>
       <p>{venue.address}</p>
+      <p className="parkingInfo">
+        <strong>주차 안내</strong>
+        {venue.parking}
+      </p>
       <iframe
         className="venueMap"
         title={company.service + ' 위치 지도'}

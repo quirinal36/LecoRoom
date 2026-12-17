@@ -3,6 +3,7 @@
 export const venue = {
   address: '전북특별자치도 완주군 이서면 출판로 46-5, 대온빌딩 301호',
   coordinates: '35.8390641,127.0581796',
+  parking: '지하 1층과 지하 2층 주차장은 유료예요. 출차 전에 학원에서 주차 등록을 하시면 무료로 출차할 수 있어요.',
 }
 
 export const company = {

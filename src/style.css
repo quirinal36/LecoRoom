@@ -1184,6 +1184,16 @@ dialog {
   box-shadow: 0 18px 65px #061a5526;
   overscroll-behavior: contain;
 }
+.parkingInfo {
+  padding: 12px 16px;
+  background: var(--soft);
+  border-radius: 12px;
+  word-break: keep-all;
+}
+.parkingInfo strong {
+  display: block;
+  color: var(--ink);
+}
 .venueMap {
   display: block;
   width: 100%;

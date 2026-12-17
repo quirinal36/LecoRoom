@@ -88,6 +88,11 @@ test('the AI guide is told the facts the rule-based guide gives', () => {
   assert.match(text, /오늘은 2026-12-16 수요일/)
   assert.match(text, /선택 1건, 합계 594,000원/)
   assert.match(text, /100% 환불/)
+  assert.match(text, /정수기.*냉수.*온수/)
+  assert.match(text, /와이파이/)
+  assert.match(text, /예약하신 분들께.*다과와 음료/)
+  assert.match(text, /복합기.*출력.*팩스/)
+  assert.doesNotMatch(text, /0201/)
 })
 test('every command the AI guide is taught is one the rule-based guide understands', () => {
   const items = [{ day: '2026-12-20', room: 'A' as const, period: 'day' as const }]
