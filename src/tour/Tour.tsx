@@ -99,6 +99,8 @@ type Props = {
   brand?: string
   // Off for a site that is not renting the room, such as a course's page: no rental wording.
   rental?: boolean
+  // The picture alone, walking the route over and over: no buttons, panels or input.
+  ambient?: boolean
 }
 
 export default function Tour({
@@ -111,6 +113,7 @@ export default function Tour({
   action,
   brand = siteName,
   rental = true,
+  ambient = false,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -128,6 +131,8 @@ export default function Tour({
   const [lit, setLit] = useState(false),
     [curtain, setCurtain] = useState(true)
   const inside = !!embedded
+  // The bars, panels and controls around the picture.
+  const chrome = !embedded && !ambient
   const post = useMemo(() => (inside ? reception(given) : undefined), [given, inside])
   // With a guide in, the plan is the one her desk has been moved into.
   const data = post?.data ?? given
@@ -156,6 +161,7 @@ export default function Tour({
     walking && !seated && !inside,
     // Scrolling moves an embedded tour, so every key is left to the page.
     post && { solid: post.solid, accepts: () => false },
+    ambient,
   )
   const home = useMemo(
     () => (post ? greeting(data, post.guide, post.desk) : entry(data.layout, '로비')),
@@ -313,7 +319,7 @@ export default function Tour({
   const roomTitle = area ? titleOf(area) : '301호'
   const body = (
     <div className="vt-app">
-      {!embedded && (
+      {chrome && (
         <div className="vt-bar">
           <div className="vt-brand">
             <i>
@@ -344,7 +350,7 @@ export default function Tour({
         </div>
       )}
       <div className="vt-world" ref={world}>
-        {!embedded && (
+        {chrome && (
           <div className="vt-areas" aria-label="공간 바로가기">
             {areas.map((a) => (
               <button key={a} aria-pressed={a === area && (!corridor || !!selected)} onClick={() => jump(a)}>
@@ -357,9 +363,11 @@ export default function Tour({
           <div className="vt-fallback" role="status">
             <Monitor />
             <b>이 환경에서는 3D를 표시할 수 없어요.</b>
-            {embedded
-              ? '레코와의 채팅이나 아래 달력으로 예약할 수 있습니다.'
-              : '공간을 선택해 좌석 수와 장비 정보를 확인하세요.'}
+            {ambient
+              ? null
+              : embedded
+                ? '레코와의 채팅이나 아래 달력으로 예약할 수 있습니다.'
+                : '공간을 선택해 좌석 수와 장비 정보를 확인하세요.'}
           </div>
         ) : (
           <canvas
@@ -483,7 +491,7 @@ export default function Tour({
             )}
           </div>
         )}
-        {walking && (
+        {walking && !ambient && (
           <>
             <div className="vt-location" role="status">
               <MapPin />
@@ -558,13 +566,13 @@ export default function Tour({
             )}
           </>
         )}
-        {!failed && !embedded && (
+        {!failed && chrome && (
           <span className="vt-tip">
             <MousePointer2 />
             {icon}
           </span>
         )}
-        {!failed && !embedded && !seated && (
+        {!failed && chrome && !seated && (
           <button
             className="vt-reset"
             aria-label="시점 초기화"
@@ -578,7 +586,7 @@ export default function Tour({
           </button>
         )}
       </div>
-      {!embedded && (
+      {chrome && (
         <div className="vt-side">
           <div className="vt-panel" ref={panel}>
             {selected ? (
@@ -806,7 +814,7 @@ export default function Tour({
   return (
     <dialog
       ref={dialog}
-      className="vt"
+      className={ambient ? 'vt vt-ambient' : 'vt'}
       aria-label="301호 공간 투어"
       onCancel={(e) => {
         e.preventDefault()

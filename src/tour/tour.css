@@ -872,3 +872,13 @@ dialog.vt {
     bottom: auto;
   }
 }
+
+/* The picture alone, walking the route by itself: no bars, panels or input. */
+.vt.vt-ambient .vt-app {
+  grid-template-areas: 'stage';
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
+}
+.vt.vt-ambient .vt-world canvas {
+  pointer-events: none;
+}

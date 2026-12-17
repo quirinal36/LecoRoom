@@ -8,13 +8,15 @@ import Tour from './Tour'
 import '../style.css'
 
 // rental: whether the tour may speak of renting the room.
-type Partner = { brand: string; label: string; href: string; rental: boolean }
+// ambient: the picture alone, walking the route over and over, with no buttons.
+type Partner = { brand: string; label: string; href: string; rental: boolean; ambient: boolean }
 const partners: Record<string, Partner> = {
   winter: {
     brand: '렛츠코딩앤플레이',
     label: '겨울특강 수강신청',
     href: 'https://winter.letscoding.kr/#register',
     rental: false,
+    ambient: true,
   },
 }
 const room: Partner = {
@@ -22,6 +24,7 @@ const room: Partner = {
   label: '공간대여 예약하기',
   href: 'https://room.letscoding.kr/#reserve',
   rental: true,
+  ambient: false,
 }
 const partner = partners[new URLSearchParams(location.search).get('from') ?? ''] ?? room
 
@@ -41,6 +44,7 @@ function Embed() {
       estimated={data.estimated}
       brand={partner.brand}
       rental={partner.rental}
+      ambient={partner.ambient}
       // A framed page may move the page around it only from a click.
       action={{ label: partner.label, run: () => window.open(partner.href, '_top') }}
     />

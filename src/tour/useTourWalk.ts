@@ -9,8 +9,15 @@ type Playback = 'playing' | 'paused' | 'manual' | 'finished'
 // A tour inside a page waits to be started, keeps its guide solid and takes only its own keys.
 type Embedded = { solid?: Fixture; accepts: (e: KeyboardEvent) => boolean }
 
-export function useTourWalk(data: TourData, origin: Camera, active: boolean, embedded?: Embedded) {
-  const [playback, setPlayback] = useState<Playback>(embedded ? 'manual' : 'playing')
+// An ambient tour plays at once, starts over at the end and takes no keys.
+export function useTourWalk(
+  data: TourData,
+  origin: Camera,
+  active: boolean,
+  embedded?: Embedded,
+  ambient = false,
+) {
+  const [playback, setPlayback] = useState<Playback>(embedded && !ambient ? 'manual' : 'playing')
   const [elapsed, setElapsed] = useState(0)
   const frame = useRef(0)
   const interrupt = useCallback(() => {
@@ -22,7 +29,7 @@ export function useTourWalk(data: TourData, origin: Camera, active: boolean, emb
     () => (solid ? { ...data, furniture: [...data.furniture, solid] } : data),
     [data, solid],
   )
-  const walker = useWalk(world, origin, !active, false, interrupt, embedded?.accepts)
+  const walker = useWalk(world, origin, !active, false, interrupt, ambient ? () => false : embedded?.accepts)
   const { obstacles, setPose } = walker
   // The route is planned for the published room, without the guide standing in it.
   const route = useMemo(
@@ -43,8 +50,11 @@ export function useTourWalk(data: TourData, origin: Camera, active: boolean, emb
         setElapsed(time.current)
       }
       last = document.hidden ? 0 : now
-      if (time.current >= path.duration) setPlayback('finished')
-      else frame.current = requestAnimationFrame(tick)
+      if (time.current < path.duration) frame.current = requestAnimationFrame(tick)
+      else if (ambient) {
+        time.current = 0
+        frame.current = requestAnimationFrame(tick)
+      } else setPlayback('finished')
     }
     const suspend = () => {
       last = 0
@@ -56,7 +66,7 @@ export function useTourWalk(data: TourData, origin: Camera, active: boolean, emb
       document.removeEventListener('visibilitychange', suspend)
       cancelAnimationFrame(frame.current)
     }
-  }, [playing, route, setPose])
+  }, [playing, route, setPose, ambient])
   function toggle() {
     if (playing) {
       cancelAnimationFrame(frame.current)
