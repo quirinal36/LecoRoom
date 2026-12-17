@@ -21,6 +21,30 @@ import {
 } from './lib/booking'
 import { api, errorText } from './api'
 import { DetailRows } from './Forms'
+import { company, venue } from './lib/company'
+
+export function Directions() {
+  return (
+    <>
+      <b>{company.service}</b>
+      <p>{venue.address}</p>
+      <iframe
+        className="venueMap"
+        title={company.service + ' 위치 지도'}
+        src={`https://www.google.com/maps?q=${venue.coordinates}&hl=ko&z=18&output=embed`}
+        referrerPolicy="no-referrer-when-downgrade"
+      />
+      <a
+        className="primary"
+        href={`https://map.kakao.com/link/to/${encodeURIComponent(company.service)},${venue.coordinates}`}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <MapPin size={18} /> 카카오맵으로 길찾기
+      </a>
+    </>
+  )
+}
 
 export function Dialog({
   close,

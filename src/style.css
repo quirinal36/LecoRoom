@@ -1184,6 +1184,14 @@ dialog {
   box-shadow: 0 18px 65px #061a5526;
   overscroll-behavior: contain;
 }
+.venueMap {
+  display: block;
+  width: 100%;
+  height: clamp(200px, 38dvh, 340px);
+  border: 0;
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
 dialog::backdrop {
   background: #0d1a3e73;
   backdrop-filter: blur(3px);

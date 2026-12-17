@@ -34,7 +34,7 @@ import CheckoutDialog from './Checkout'
 import Calendar, { hasTime } from './Calendar'
 import { Slots, Summary } from './Panels'
 import { CompanyForm, DetailRows, MailForm, QuoteSheet } from './Forms'
-import { Dialog, Guide, History, Login } from './Dialogs'
+import { Dialog, Directions, Guide, History, Login } from './Dialogs'
 import Concierge, { isInvite } from './Concierge'
 import { invites, tourChip, type Effect } from './lib/concierge'
 import Loader from './Loader'
@@ -71,6 +71,7 @@ const guideLook =
 
 const titles = {
   guide: '공간 및 요금 안내',
+  directions: '오시는 길',
   login: '간편 로그인',
   quote: '견적서 작성',
   sheet: '대관 견적서',
@@ -516,6 +517,7 @@ function App() {
             close={modal === 'result' && !result && !paymentNotice ? undefined : close}
           >
             {modal === 'guide' && <Guide close={close} />}
+            {modal === 'directions' && <Directions />}
             {modal === 'terms' && <Terms />}
             {modal === 'privacy' && <Privacy />}
             {modal === 'login' && (

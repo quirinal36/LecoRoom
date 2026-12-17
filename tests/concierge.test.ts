@@ -166,7 +166,11 @@ test('questions about the space are answered and the tour follows along', () => 
   assert.deepEqual(respond('A실 보여줘', ctx()).effects, [{ type: 'go', place: '방 3' }])
   assert.deepEqual(respond('한 바퀴 둘러볼래요', ctx()).effects, [{ type: 'autotour' }])
   assert.deepEqual(respond('예약 취소하고 싶어요', ctx()).effects, [{ type: 'open', screen: 'my' }])
-  assert.match(respond('주소가 어디예요', ctx()).say[0], /권삼득로/)
+  for (const message of ['주소가 어디예요', '위치 알려줘', '오시는 길', '지도 보여줘']) {
+    const answer = respond(message, ctx())
+    assert.match(answer.say[0], /전북특별자치도 완주군 이서면 출판로 46-5, 대온빌딩 301호/)
+    assert.deepEqual(answer.effects, [{ type: 'open', screen: 'directions' }])
+  }
   assert.match(respond('ㅁㄴㅇㄹ', ctx()).say[0], /이해하지 못했어요/)
   for (const chip of greet(ctx()).chips)
     assert.doesNotMatch(respond(chip.send, ctx()).say[0], /이해하지 못했어요/)

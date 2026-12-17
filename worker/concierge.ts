@@ -4,7 +4,7 @@
 import { z } from 'zod'
 import { BookingError, dateLabel, days, kstDay, periods, plan, shift, weekday } from '../src/lib/booking'
 import { blank, cartLine, guideName, openDays, respond, topics, type Context } from '../src/lib/concierge'
-import { company } from '../src/lib/company'
+import { company, venue } from '../src/lib/company'
 import { courses } from '../src/lib/courses'
 import { chat, defaultModel, RouterError, type ChatMessage, type Plexus, type Tool } from './clrouter'
 import { hash, uid, type Ctx, type Env } from './env'
@@ -109,7 +109,7 @@ export function instructions(c: Context) {
       '까지 받습니다.',
     '- 견적서는 로그인 없이 받을 수 있고, 예약과 결제는 로그인이 필요합니다.',
     '- 상주 AI 강사에게 맡길 수 있는 강의: ' + courses.map((course) => course.title).join(', '),
-    '- 운영사 ' + company.name + ', 주소 ' + company.address,
+    '- 운영사 ' + company.name + ', 라운지 방문 주소 ' + venue.address,
     '',
     '# 지금 상황',
     '- 오늘은 ' + today + ' ' + days[weekday(today)] + '요일입니다(한국 시간).',

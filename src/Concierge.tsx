@@ -93,7 +93,7 @@ export default function Concierge({
       (memo.tour && answerOf(text)) ||
       direct.effects.some((e) => e.type === 'autotour') ||
       direct.memo.checkout ||
-      direct.effects.some((e) => e.type === 'open' && e.screen === 'checkout')
+      direct.effects.some((e) => e.type === 'open' && (e.screen === 'checkout' || e.screen === 'directions'))
     )
       return direct
     const reply = await askGuide({

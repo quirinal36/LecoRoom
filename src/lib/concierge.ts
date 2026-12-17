@@ -23,11 +23,11 @@ import {
   type Picked,
   type Slot,
 } from './booking'
-import { company } from './company'
+import { company, venue } from './company'
 
 export const guideName = '레코'
 export type Place = '로비' | '유리방' | '방 1' | '방 3' | '방 2'
-export type Screen = 'checkout' | 'quote' | 'guide' | 'my' | 'calendar' | 'courses'
+export type Screen = 'checkout' | 'quote' | 'guide' | 'directions' | 'my' | 'calendar' | 'courses'
 export type Effect =
   | { type: 'add'; slots: Slot[] }
   | { type: 'clear' }
@@ -466,13 +466,18 @@ export function respond(input: string, asked: Context): Turn {
     if (/투어|구경|둘러/.test(text) && !/안\s*(?:할|볼|해|둘러|구경)|않|말고|싫|나중/.test(text))
       return tour()
   }
-  if (/위치|주소|어디|오시는|찾아가|가는\s*길|주차/.test(text))
-    return turn([
-      '주소는 ' + company.address + '예요. 전북 혁신도시에 있어요.',
-      /주차/.test(text)
-        ? '주차는 ' + company.phone + '으로 문의해 주시면 안내해 드릴게요.'
-        : '찾아오시는 길이 궁금하면 ' + company.phone + '으로 전화 주세요.',
-    ])
+  const directions = /위치|주소|오시는|찾아가|가는\s*길|지도|길찾기/.test(text)
+  if (directions || /어디|주차/.test(text))
+    return turn(
+      [
+        '렛츠코딩라운지 주소는 ' + venue.address + '예요.',
+        /주차/.test(text)
+          ? '주차는 ' + company.phone + '으로 문의해 주시면 안내해 드릴게요.'
+          : '찾아오시는 길이 궁금하면 ' + company.phone + '으로 전화 주세요.',
+      ],
+      menu,
+      directions ? [{ type: 'open', screen: 'directions' }] : [],
+    )
   if (/사양|스펙|pc|컴퓨터|장비|모니터|프로그램|소프트웨어/.test(text))
     return turn(
       [

@@ -1,5 +1,10 @@
 // The operator's public details, shown in the footer and the policies.
 // An empty value is left off the screen, so fill in only what is confirmed.
+export const venue = {
+  address: '전북특별자치도 완주군 이서면 출판로 46-5, 대온빌딩 301호',
+  coordinates: '35.8390641,127.0581796',
+}
+
 export const company = {
   name: '주식회사 렛츠코딩',
   service: '렛츠코딩라운지',
