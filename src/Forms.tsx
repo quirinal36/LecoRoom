@@ -6,6 +6,7 @@ import {
   dateLabel,
   kstDay,
   plainItems,
+  courseSubtotal,
   plan,
   proofs,
   slotKey,
@@ -135,6 +136,7 @@ export function DetailRows({ lines }: { lines: Line[] }) {
               {plan[l.period].hours}
               {l.discount ? ' · 주말 10% 할인' : ''}
             </small>
+            {l.courseTitle && <small>+ {l.courseTitle} · 6시간</small>}
           </span>
           <b>{won(l.total)}</b>
         </div>
@@ -154,6 +156,7 @@ export function QuoteSheet({
   email: () => void
 }) {
   const sum = totals(q.lines),
+    tuition = courseSubtotal(q.lines),
     buyer = q.company
   return (
     <>
@@ -173,6 +176,11 @@ export function QuoteSheet({
         <p className="row">
           기본 대관료 <b>{won(sum.base)}</b>
         </p>
+        {tuition > 0 && (
+          <p className="row">
+            강의료 <b>{won(tuition)}</b>
+          </p>
+        )}
         <p className="row">
           주말 할인{' '}
           <b>

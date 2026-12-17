@@ -1,3 +1,5 @@
+export const siteName = '렛츠코딩 공간대여'
+
 // The operator's public details, shown in the footer and the policies.
 // An empty value is left off the screen, so fill in only what is confirmed.
 export const venue = {

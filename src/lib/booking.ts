@@ -1,3 +1,5 @@
+import { courseById, courseFee } from './courses'
+
 export const rooms = ['A', 'B'] as const
 export type Room = (typeof rooms)[number]
 // Rooms that take reservations. B is closed for now and hidden from the booking screens.
@@ -37,7 +39,7 @@ export interface Slot {
   period: Period
 }
 // A booking is for the whole room, so a line carries no headcount.
-export type Picked = Slot
+export type Picked = Slot & { courseId?: string }
 export const slotKey = (s: Slot) => [s.day, s.room, s.period].join('/')
 // Periods that take no reservations on any date. They stay on screen, greyed out.
 export const closed: readonly Period[] = ['night']
@@ -72,14 +74,55 @@ export function unavailable(s: Slot, now: number, taken: string[]) {
   if (!inRange(s.day, now) || starts(s) <= now) return '마감'
   return taken.includes(slotKey(s)) ? '예약 불가' : ''
 }
-export function price(s: Slot) {
+export function price(s: Picked) {
   const base = plan[s.period][s.room]
   const discount = weekend(s.day) ? base / 10 : 0
-  const net = base - discount
+  const course = s.courseId === undefined ? undefined : courseById(s.courseId)
+  if (s.courseId !== undefined && (!course || s.period !== 'day'))
+    throw new BookingError('강의는 데이 대관에 한 과정만 추가할 수 있습니다.')
+  const net = base - discount + (course ? courseFee : 0)
   const tax = net / 10
-  return { base, discount, net, tax, total: net + tax }
+  return {
+    base,
+    discount,
+    net,
+    tax,
+    total: net + tax,
+    ...(course && { courseTitle: course.title, courseNet: courseFee }),
+  }
 }
 export type Line = Picked & ReturnType<typeof price>
+export const courseSubtotal = (lines: Line[]) => lines.reduce((sum, l) => sum + (l.courseNet ?? 0), 0)
+// Quotes and invoices itemize the class without reserving a second room slot.
+export function billRows(lines: Line[]) {
+  return lines.flatMap((l) => {
+    const rental = {
+      kind: 'rental',
+      day: l.day,
+      name: l.room + '실 ' + plan[l.period].name,
+      hours: plan[l.period].hours,
+      base: l.base,
+      discount: l.discount,
+      net: l.base - l.discount,
+      tax: (l.base - l.discount) / 10,
+    }
+    return l.courseNet && l.courseTitle
+      ? [
+          rental,
+          {
+            kind: 'course',
+            day: l.day,
+            name: l.courseTitle,
+            hours: '6시간',
+            base: l.courseNet,
+            discount: 0,
+            net: l.courseNet,
+            tax: l.courseNet / 10,
+          },
+        ]
+      : [rental]
+  })
+}
 export function totals(lines: ReturnType<typeof price>[]) {
   const sum = { base: 0, discount: 0, net: 0, tax: 0, total: 0 }
   for (const row of lines) for (const key of Object.keys(sum) as (keyof typeof sum)[]) sum[key] += row[key]
@@ -97,8 +140,8 @@ export function calculate(items: Picked[], now: number, taken: string[] = []): L
   if (!items.length) throw new BookingError('이용할 구간을 선택해 주세요.')
   const keys = new Set<string>()
   return items
-    .map(({ day, room, period }) => {
-      const item = { day, room, period }
+    .map(({ day, room, period, courseId }) => {
+      const item = { day, room, period, ...(courseId !== undefined && { courseId }) }
       if (!rooms.includes(room) || !periods.includes(period) || !inRange(day, now))
         throw new BookingError('예약 가능한 날짜와 구간을 확인해 주세요.')
       if (keys.has(slotKey(item))) throw new BookingError('같은 구간을 두 번 담을 수 없습니다.')
@@ -174,4 +217,5 @@ export interface Snapshot {
   email: boolean
 }
 export const subject = (q: Quote) => '[렛츠코딩라운지] 대관 견적서 ' + q.id
-export const plainItems = (lines: Picked[]) => lines.map(({ day, room, period }) => ({ day, room, period }))
+export const plainItems = (lines: Picked[]) =>
+  lines.map(({ day, room, period, courseId }) => ({ day, room, period, ...(courseId && { courseId }) }))

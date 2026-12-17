@@ -14,7 +14,7 @@ let world: ReturnType<typeof createScene> | undefined
 const canvas = document.querySelector('canvas')!
 const lookdev = {
   // Resolves once the room is lit as it will stay.
-  open: (data: TourData, day = false) =>
+  open: (data: TourData, day = false, published = data.furniture) =>
     new Promise<void>((done) => {
       world?.cleanup()
       const light = day
@@ -26,7 +26,7 @@ const lookdev = {
           }
         : { url: lightmap, stamp: baked.stamp }
       world = createScene(canvas, true, true, true, light, done)
-      world.setRoom(data.layout, data.doors, true, data.furniture)
+      world.setRoom(data.layout, data.doors, true, data.furniture, published)
     }),
   view: (pose: Camera) => world!.update([], pose),
   // Milliseconds for one frame, with the graphics card's work included.

@@ -23,7 +23,8 @@ import {
   type Picked,
   type Slot,
 } from './booking'
-import { company, venue } from './company'
+import { company, siteName, venue } from './company'
+import { courseById, courseInfo } from './courses'
 
 export const guideName = '레코'
 export type Place = '로비' | '유리방' | '방 1' | '방 3' | '방 2'
@@ -121,7 +122,13 @@ const real = (day: string) => {
   const time = Date.parse(day + 'T00:00:00Z')
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === day
 }
-const slotName = (s: Slot) => dateLabel(s.day) + ' ' + s.room + '실 ' + plan[s.period].name
+const slotName = (s: Picked) =>
+  dateLabel(s.day) +
+  ' ' +
+  s.room +
+  '실 ' +
+  plan[s.period].name +
+  (s.courseId ? ' + ' + courseById(s.courseId)?.title : '')
 const sum = (slots: Slot[]) => won(totals(slots.map(price)).total)
 const spanLabel = (days: string[]) =>
   days.length > 1 ? dateLabel(days[0]) + ' – ' + dateLabel(days[days.length - 1]) : dateLabel(days[0])
@@ -178,7 +185,7 @@ export const cartLine = (items: Picked[]) =>
   '선택 ' + items.length + '건, 합계 ' + sum(items) + '(부가세 포함)이에요.'
 
 export function greet(c: Omit<Context, 'memo'>): Turn {
-  const say = ['안녕하세요! 렛츠코딩라운지 안내를 맡은 ' + guideName + '예요.']
+  const say = ['안녕하세요! ' + siteName + ' 안내를 맡은 ' + guideName + '예요.']
   if (c.items.length)
     return {
       say: [...say, '담아 두신 일정이 있네요. ' + cartLine(c.items) + ' 이어서 진행할까요?'],
@@ -312,11 +319,27 @@ const amenities: [RegExp, string][] = [
   ],
 ]
 
-export function asksRestroomCode(text: string) {
+function asksRestroomCode(text: string) {
   const compact = text.replace(/\s/g, '')
   return /화장실[의은는에]?(?:출입)?(?:문|도어락)?(?:잠금)?(?:비밀번호|비번|암호|번호|코드)|(?:restroom|toilet|bathroom)(?:door|access)?(?:password|passcode|code|pin)/i.test(
     compact,
   )
+}
+
+function asksComputerCode(text: string) {
+  const compact = text.replace(/\s/g, '').toLowerCase()
+  const device =
+    /(?:컴퓨터|컴터|피씨|피시|pc|윈도우|windows|computer)[의은는를에]?(?:첫)?(?:화면)?[에은는]?(?:어떻게)?/
+  const request =
+    /^(?:로그인|잠금|비밀번호|비번|암호|핀번호|pin|password|login|unlock|열때|열려면|열어|여는|켜면|켰|켜는|켤때|켜고|켜요|켜나요|(?:뭐|뭘|무엇을)입력)/
+  return compact
+    .split(device)
+    .slice(1)
+    .some((part) => request.test(part))
+}
+
+export function asksAccessCode(text: string) {
+  return asksRestroomCode(text) || asksComputerCode(text)
 }
 
 function amenityAnswers(text: string) {
@@ -324,6 +347,7 @@ function amenityAnswers(text: string) {
   const all = /편의|부대\s*시설|제공\s*서비스|예약\s*혜택/.test(text)
   const answers = amenities.filter(([pattern]) => all || pattern.test(text)).map(([, answer]) => answer)
   if (asksRestroomCode(text)) answers.push('화장실 비밀번호는 0201이에요.')
+  if (asksComputerCode(text)) answers.push('컴퓨터 로그인 화면에 0538을 입력하시면 돼요.')
   return answers
 }
 
@@ -405,6 +429,14 @@ export function respond(input: string, asked: Context): Turn {
       directions ? [{ type: 'open', screen: 'directions' }] : [],
     )
   if (/주차|출차/.test(text)) return directions ? locationAnswer() : turn([venue.parking])
+  if (/강의|강사|수업|교육/.test(text) && /얼마|요금|비용|강의료|가격|인당|시간|할인/.test(text))
+    return turn(
+      [courseInfo],
+      [
+        { label: '강의 소개', send: '강의 소개' },
+        { label: '일정 선택', send: '달력 보기' },
+      ],
+    )
   const services = amenityAnswers(text)
   if (services.length) return turn(services, idleChips(c.items))
   const { days, invalid, outside } = parseDays(text, c.now)
@@ -523,7 +555,7 @@ export function respond(input: string, asked: Context): Turn {
       '오늘부터 60일 뒤까지 예약할 수 있어요.',
     ])
   if (/강의|강사|수업|교육/.test(text))
-    return turn(['AI 강사가 상주해 강의도 함께 맡기실 수 있어요. 아래 강의 소개로 안내할게요.'], menu, [
+    return turn([courseInfo, '아래 강의 소개에서 과정을 확인해 보세요.'], menu, [
       { type: 'open', screen: 'courses' },
     ])
   if (/전화|문의|연락|상담|직원|사람/.test(text))

@@ -169,6 +169,22 @@ test('only explicit restroom code requests receive the code, including its leadi
     assert.doesNotMatch(respond(message, ctx()).say.join(' '), /0201/)
   }
 })
+test('computer login help keeps the leading zero and stays separate from other codes', () => {
+  for (const message of [
+    '컴퓨터 열 때 뭐 입력해요?',
+    'PC 비번',
+    '컴퓨터 화면에 뭘 입력하나요?',
+    '윈도우 잠금 해제',
+  ]) {
+    const answer = respond(message, ctx())
+    assert.match(answer.say.join(' '), /컴퓨터 로그인 화면에 0538을 입력/)
+    assert.doesNotMatch(answer.say.join(' '), /0201/)
+    assert.deepEqual(answer.effects, [])
+  }
+  for (const message of ['PC 사양', '편의 서비스', '화장실 비번', '컴퓨터에서 와이파이 비밀번호가 뭐예요?']) {
+    assert.doesNotMatch(respond(message, ctx()).say.join(' '), /0538/)
+  }
+})
 test('amenities can be requested together or individually without starting a booking', () => {
   const overview = respond('편의 서비스가 뭐가 있나요?', ctx()).say.join(' ')
   for (const [message, pattern] of [

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { Camera, TourData } from '../mapper/project'
 import { lookAround, walkArea } from '../mapper/navigation'
 import { planRoute } from './route'
+import { flight } from './flight'
 import type { Area } from './space'
 
 // Where the ride stands. The page's guide asks different things in each place.
@@ -11,7 +12,7 @@ type Walk = { duration: number; sample: (t: number) => Camera }
 // Seconds spent stepping from the guide to the head of the route.
 const lead = 2.4
 // How quickly the picture catches up with the wheel, and the gap past which it cuts instead.
-const follow = 0.12
+const follow = 0.24
 const cut = 12
 const scrollKeys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']
 const idle = { play() {}, stop() {}, visit(_area: Area, _view: Camera) {} }
@@ -49,7 +50,7 @@ export function useScrollTour(
 ) {
   const ride = useMemo(() => {
     const route = track && planRoute(data)
-    return route ? rideFrom(home, route) : null
+    return route ? flight(rideFrom(home, route), data) : null
   }, [data, home, track])
   const [pose, setPose] = useState(home)
   const [state, setState] = useState<Ride>({ playing: false, at: 'start' })

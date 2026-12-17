@@ -1,6 +1,6 @@
 import { XMLBuilder, XMLParser } from 'fast-xml-parser'
 import { z } from 'zod'
-import { plan, totals, type Invoice, type Line } from '../src/lib/booking'
+import { billRows, plan, totals, type Invoice, type Line } from '../src/lib/booking'
 import { company } from '../src/lib/company'
 import type { Env } from './env'
 import type { Row } from './store'
@@ -148,9 +148,9 @@ function invoiceFields(env: Env, row: Row, lines: Line[], test: boolean) {
       TaxTotal: sum.tax,
       TotalAmount: sum.total,
       TaxInvoiceTradeLineItems: {
-        TaxInvoiceTradeLineItem: lines.map((l) => ({
+        TaxInvoiceTradeLineItem: billRows(lines).map((l) => ({
           PurchaseExpiry: date,
-          Name: 'AI 실습실 대관 ' + l.room + '실 ' + plan[l.period].name,
+          Name: l.kind === 'course' ? '강의 ' + l.name + ' (6시간)' : 'AI 실습실 대관 ' + l.name,
           ChargeableUnit: 1,
           UnitPrice: l.net,
           Amount: l.net,

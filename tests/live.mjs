@@ -14,7 +14,7 @@ async function check(path, status = 200) {
 }
 
 const html = await (await check('/')).text()
-assert.match(html, /렛츠코딩라운지/)
+assert.match(html, /<title>렛츠코딩 공간대여 \| AI 실습실 대관 예약<\/title>/)
 const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(js|css))"/g)]
 assert.deepEqual(new Set(assets.map(([, , kind]) => kind)), new Set(['js', 'css']))
 for (const [, path, kind] of assets) {

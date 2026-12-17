@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   calculate,
+  billRows,
+  plainItems,
+  courseSubtotal,
   cancellable,
   inRange,
   kstDay,
@@ -13,12 +16,47 @@ import {
   type Picked,
   type Room,
 } from '../src/lib/booking'
-import { checkout, quotation } from '../worker/validation'
+import { checkout, quotation, items as parseItems } from '../worker/validation'
+import { courses } from '../src/lib/courses'
 
 const now = Date.parse('2026-12-14T14:20:00+09:00')
 const [fri, sat, sun] = ['2026-12-18', '2026-12-19', '2026-12-20']
 const pick = (day: string, room: Room = 'A', period: Period = 'day'): Picked => ({ day, room, period })
 const amount = (...items: Picked[]) => totals(calculate(items, now)).total
+test('one flat course fee per daytime slot regardless of headcount, no weekend discount on tuition', () => {
+  assert.deepEqual(
+    courses.map((c) => c.id),
+    ['homepage', 'features', 'office', 'marketing', 'academy'],
+  )
+  for (const course of courses) {
+    const day = { ...pick(fri), courseId: course.id }
+    for (const people of [1, 15]) {
+      const parsed = parseItems.parse([{ ...day, people }])
+      const lines = calculate(parsed, now)
+      assert.deepEqual(plainItems(lines), [day])
+      assert.equal(lines[0].courseTitle, course.title)
+      assert.equal(lines[0].total, 1320000)
+    }
+    const lines = calculate([{ ...day, day: sat }, day, pick(sat, 'A', 'evening')], now)
+    assert.equal(lines[1].total, 1254000)
+    assert.equal(courseSubtotal(lines), 1200000)
+    assert.equal(totals(lines).total, 2871000)
+    const rows = billRows(lines)
+    assert.equal(rows.length, 5)
+    assert.equal(
+      rows.reduce((sum, row) => sum + row.net + row.tax, 0),
+      totals(lines).total,
+    )
+  }
+})
+test('courses cannot be duplicated, forged, or attached to five-hour evenings', () => {
+  const day = { ...pick(fri), courseId: 'office' }
+  assert.throws(() => amount(day, { ...day, courseId: 'academy' }))
+  assert.throws(() => amount({ ...day, period: 'evening' }))
+  assert.throws(() => amount({ ...day, courseId: 'tour3d' }))
+  assert.throws(() => parseItems.parse([{ ...day, courseId: 'stack' }]))
+  assert.throws(() => parseItems.parse([{ ...day, courseNet: 1 }]))
+})
 test('KST dates include today and day 60 only, including across a year', () => {
   assert.equal(kstDay(Date.parse('2026-12-13T15:00:00Z')), '2026-12-14')
   const today = kstDay(now)

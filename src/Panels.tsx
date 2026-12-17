@@ -4,6 +4,7 @@ import {
   CircleCheck,
   Clock3,
   FileText,
+  GraduationCap,
   Info,
   Moon,
   ReceiptText,
@@ -16,6 +17,7 @@ import {
   across,
   between,
   capacity,
+  courseSubtotal,
   dateLabel,
   periods,
   plan,
@@ -31,6 +33,7 @@ import {
   type Picked,
   type Snapshot,
 } from './lib/booking'
+import { courses } from './lib/courses'
 const icons = { night: Moon, day: Sun, evening: Sunset }
 export function Slots({
   v,
@@ -46,6 +49,7 @@ export function Slots({
   change: (a: Picked[]) => void
 }) {
   const days = until ? between(day, until) : [day]
+  const daytime = items.filter((s) => s.period === 'day').sort((a, b) => a.day.localeCompare(b.day))
   const sum = (slots: Slot[]) => won(totals(slots.map(price)).total)
   return (
     <section className="panel slots">
@@ -114,6 +118,42 @@ export function Slots({
             ? '주말 할인 10%와 부가세가 반영된 금액입니다.'
             : '부가세 포함 금액이며, 여러 구간을 선택할 수 있어요.'}
       </div>
+      <section className="courseOptions" aria-label="강의 추가">
+        <div className="row">
+          <h3>
+            <GraduationCap size={19} /> 강의 추가 <small>선택</small>
+          </h3>
+          <a href="#courses">강의 소개</a>
+        </div>
+        <p>
+          하루 6시간 · 1~15명 동일 요금
+          <br />
+          팀당 60만 원 (부가세 포함 66만 원)
+        </p>
+        {daytime.length ? (
+          daytime.map((item) => (
+            <label key={slotKey(item)}>
+              {dateLabel(item.day)} · 데이
+              <select
+                value={item.courseId ?? ''}
+                onChange={(e) => {
+                  const courseId = e.target.value || undefined
+                  change(items.map((s) => (s === item ? { ...s, courseId } : s)))
+                }}
+              >
+                <option value="">공간만 대관</option>
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))
+        ) : (
+          <small>데이 구간을 선택하면 강의를 추가할 수 있어요.</small>
+        )}
+      </section>
     </section>
   )
 }
@@ -134,6 +174,7 @@ export function Summary({
   book: () => void
 }) {
   const sum = totals(lines),
+    tuition = courseSubtotal(lines),
     disabled = !lines.length || stale
   return (
     <section className="panel summary" id="summary">
@@ -167,6 +208,7 @@ export function Summary({
                 <span>{plan[l.period].hours}</span>
                 <strong>{won(l.total)}</strong>
               </div>
+              {l.courseTitle && <small className="chosenCourse">+ {l.courseTitle} · 6시간</small>}
             </div>
           ))}
           {stale && (
@@ -208,6 +250,11 @@ export function Summary({
         <div className="row">
           기본 대관료 <b>{won(sum.base)}</b>
         </div>
+        {tuition > 0 && (
+          <div className="row">
+            강의료 <b>{won(tuition)}</b>
+          </div>
+        )}
         <div className="row">
           주말 할인{' '}
           <b className={sum.discount ? 'blue' : ''}>

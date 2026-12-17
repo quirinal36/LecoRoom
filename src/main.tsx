@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import {
   CalendarCheck2,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
   CircleUserRound,
   Info,
@@ -37,6 +36,7 @@ import { CompanyForm, DetailRows, MailForm, QuoteSheet } from './Forms'
 import { Dialog, Directions, Guide, History, Login } from './Dialogs'
 import Concierge, { isInvite } from './Concierge'
 import { invites, tourChip, type Effect } from './lib/concierge'
+import { siteName } from './lib/company'
 import Loader from './Loader'
 import guideModel from './tour/guide.glb?url'
 import guideIdle from './tour/guide-idle.mp4?url'
@@ -45,6 +45,7 @@ import guideTalk from './tour/guide-talk.mp4?url'
 import type { Remote } from './tour/Tour'
 import type { Ride } from './tour/useScrollTour'
 import Courses from './Courses'
+import { courseById } from './lib/courses'
 import { Footer, Privacy, Terms } from './Policy'
 import './style.css'
 const BookingTour = lazy(() =>
@@ -89,7 +90,11 @@ const readCart = (): Picked[] => {
   try {
     const stored: Picked[] = JSON.parse(sessionStorage.getItem('cart') || '[]')
     return stored.filter(
-      (s) => bookable.includes(s.room) && ['day', 'evening'].includes(s.period) && typeof s.day === 'string',
+      (s) =>
+        bookable.includes(s.room) &&
+        ['day', 'evening'].includes(s.period) &&
+        typeof s.day === 'string' &&
+        (s.courseId === undefined || (s.period === 'day' && !!courseById(s.courseId))),
     )
   } catch {
     return []
@@ -290,7 +295,7 @@ function App() {
           <div className="wrap navBar">
             <a className="brand" href="/">
               <img src="/mark.svg" alt="" />
-              렛츠코딩라운지
+              {siteName}
             </a>
           </div>
         </header>
@@ -345,16 +350,13 @@ function App() {
     else if (effect.screen === 'my') historyView()
     else show(effect.screen === 'quote' && quote ? 'sheet' : effect.screen)
   }
-  function showTour() {
-    reveal('tour')
-  }
   return (
     <>
       <header className={over && !menu ? 'over' : ''}>
         <div className="wrap navBar">
           <a className="brand" href="/">
             <img src="/mark.svg" alt="" />
-            렛츠코딩라운지
+            {siteName}
           </a>
           <nav className={menu ? 'expanded' : ''}>
             <a className="active" href="#reserve" onClick={() => setMenu(false)}>
@@ -435,12 +437,6 @@ function App() {
               reply={reply}
               stop={() => remote.current?.stop()}
             />
-            {ride.at === 'start' && !ride.playing && (
-              <span className="scrollCue" aria-hidden="true">
-                스크롤하며 둘러보기
-                <ChevronDown size={18} />
-              </span>
-            )}
           </div>
         </section>
         <div className="wrap">
@@ -478,7 +474,7 @@ function App() {
               <ChevronRight size={15} />
             </button>
           </section>
-          <Courses tour={showTour} />
+          <Courses />
         </div>
       </main>
       <Footer demo={v.demo} open={show} />

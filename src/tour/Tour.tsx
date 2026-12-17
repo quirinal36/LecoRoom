@@ -40,6 +40,7 @@ import { useScrollTour, type Ride } from './useScrollTour'
 import { walkArea, lookAround, walkStep } from '../mapper/navigation'
 import { entry, seatView, areas, roomOf, titleOf, contents, reception, greeting, type Area } from './space'
 import { guideName } from '../lib/concierge'
+import { siteName } from '../lib/company'
 import { type Films } from './npc'
 import Loader from '../Loader'
 import './tour.css'
@@ -322,7 +323,7 @@ export default function Tour({ data: given, close, reserve, admin, estimated = t
               <X />
             </button>
           ) : (
-            <span className="vt-standalone">렛츠코딩라운지</span>
+            <span className="vt-standalone">{siteName}</span>
           )}
         </div>
       )}

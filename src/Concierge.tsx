@@ -5,7 +5,7 @@ import { askGuide } from './api'
 import type { Ride } from './tour/useScrollTour'
 import {
   answerOf,
-  asksRestroomCode,
+  asksAccessCode,
   closing,
   greet,
   guideName,
@@ -91,7 +91,7 @@ export default function Concierge({
     const direct = rule(text)
     if (
       v.demo ||
-      asksRestroomCode(text) ||
+      asksAccessCode(text) ||
       (memo.tour && answerOf(text)) ||
       direct.effects.some((e) => e.type === 'autotour') ||
       direct.memo.checkout ||
@@ -102,13 +102,13 @@ export default function Concierge({
       message: text,
       history: log
         .slice(-10)
-        .filter((m) => !asksRestroomCode(m.text))
+        .filter((m) => !asksAccessCode(m.text))
         .map((m) => ({ from: m.from, text: m.text.slice(0, 800) })),
       items,
       memo,
     })
     if (!reply) return rule(text)
-    const turn = reply.command && !asksRestroomCode(reply.command) ? rule(reply.command) : null
+    const turn = reply.command && !asksAccessCode(reply.command) ? rule(reply.command) : null
     if (turn && !turn.missed) return turn
     if (!reply.say) return rule(text)
     const say = reply.say

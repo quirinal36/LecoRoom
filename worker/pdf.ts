@@ -1,6 +1,6 @@
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, rgb } from 'pdf-lib'
-import { dateLabel, kstDay, plan, totals, won, type Quote } from '../src/lib/booking'
+import { billRows, dateLabel, kstDay, totals, won, type Quote } from '../src/lib/booking'
 import type { Env } from './env'
 
 export async function makePDF(env: Env, q: Quote) {
@@ -15,7 +15,8 @@ export async function makePDF(env: Env, q: Quote) {
     blue = rgb(0.13, 0.31, 0.9),
     grey = rgb(0.33, 0.39, 0.48),
     line = rgb(0.87, 0.89, 0.94)
-  const pages = Math.ceil(q.lines.length / 14)
+  const rows = billRows(q.lines)
+  const pages = Math.ceil(rows.length / 14)
   const buyer = q.company,
     sum = totals(q.lines)
   for (let i = 0; i < pages; i++) {
@@ -44,15 +45,15 @@ export async function makePDF(env: Env, q: Quote) {
     label('총 견적금액  (부가세 포함)', 55, 247, 11, blue)
     label(won(sum.total), 540, 249, 18, blue, true)
     label('이용일', 46, 294, 9, grey)
-    label('호실 및 구간', 137, 294, 9, grey)
+    label('대관 구간 / 강의', 137, 294, 9, grey)
     label('기본료', 385, 294, 9, grey, true)
     label('주말 할인', 463, 294, 9, grey, true)
     label('공급가액', 549, 294, 9, grey, true)
     rule(305)
-    q.lines.slice(i * 14, i * 14 + 14).forEach((l, j) => {
+    rows.slice(i * 14, i * 14 + 14).forEach((l, j) => {
       const y = 322 + j * 23
       label(l.day, 46, y)
-      label(l.room + '실   ' + plan[l.period].name + '   ' + plan[l.period].hours, 137, y, 9)
+      label(l.name + '   ' + l.hours, 137, y, 9, ink, false, 185)
       label(won(l.base), 385, y, 10, ink, true)
       label(l.discount ? '−' + won(l.discount) : '—', 463, y, 10, grey, true)
       label(won(l.net), 549, y, 10, ink, true)

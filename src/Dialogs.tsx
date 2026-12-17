@@ -22,6 +22,7 @@ import {
 import { api, errorText } from './api'
 import { DetailRows } from './Forms'
 import { company, venue } from './lib/company'
+import { courseInfo } from './lib/courses'
 
 export function Directions() {
   return (
@@ -202,6 +203,8 @@ export function Guide({ close }: { close: () => void }) {
         부가세 포함 금액입니다. 토·일요일 10% 할인을 적용하며 연속 이용 할인은 없습니다. 나잇은 현재 운영하지
         않습니다.
       </p>
+      <h3>AI 강의 추가</h3>
+      <p>{courseInfo}</p>
       <button className="primary full" onClick={close}>
         예약 일정 선택하기
       </button>

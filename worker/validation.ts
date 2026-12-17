@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { periods, rooms, proofs } from '../src/lib/booking'
+import { courseById } from '../src/lib/courses'
 
 const text = (max: number) =>
   z
@@ -9,13 +10,15 @@ const text = (max: number) =>
     .max(max)
     .regex(/^[^\p{Cc}\p{Cf}]+$/u)
 export const slot = z.object({ room: z.enum(rooms), period: z.enum(periods), day: z.iso.date() }).strict()
+export const picked = slot.extend({
+  courseId: z
+    .string()
+    .refine((id) => !!courseById(id))
+    .optional(),
+})
 export const items = z
   // Older pages still send a headcount. It is accepted and dropped.
-  .array(
-    slot
-      .extend({ people: z.number().optional() })
-      .transform(({ day, room, period }) => ({ day, room, period })),
-  )
+  .array(picked.extend({ people: z.number().optional() }).transform(({ people: _, ...item }) => item))
   .min(1)
   .max(366)
 export const company = z

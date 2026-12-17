@@ -1,47 +1,29 @@
 // Lectures the resident instructors can teach in the lab.
-// video is the YouTube id of the preview lecture. While it is empty the card says the preview is being prepared.
 export type Course = {
   id: string
   title: string
   summary: string
   audience: string
-  length?: string
   steps: string[]
-  video: string
-  link?: { href: string; label: string }
-  tour?: boolean
 }
+export const courseFee = 600000
+export const courseInfo =
+  '데이 대관 시 하루 한 과정(6시간)을 추가할 수 있어요. 강의료는 1~15명 모두 한 팀에 60만 원이며, 부가세 포함 66만 원이에요. 주말 할인은 대관료에만 적용돼요.'
+export const courseById = (id: string) => courses.find((c) => c.id === id)
 export const courses: Course[] = [
-  {
-    id: 'tour3d',
-    title: '웹에서 둘러보는 3D 공간 투어 만들기',
-    summary:
-      '이 사이트의 3D 공간 투어를 만든 기술 그대로 배웁니다. 사진과 실측 치수만으로 내 매장·교실·사무실을 웹에 옮깁니다.',
-    audience: '공간 운영자 · 웹 제작자',
-    steps: [
-      '사진과 실측으로 평면도 그리기',
-      '벽·가구·모니터를 3D로 세우기',
-      '조명을 미리 구워 사실감 더하기',
-      '걸어서 둘러보는 동선과 시점 만들기',
-      '웹에 올리고 예약 화면과 연결하기',
-    ],
-    video: '',
-    tour: true,
-  },
   {
     id: 'homepage',
     title: '내 홈페이지 직접 만들기',
-    summary: '랜딩페이지, 상세페이지, 인터넷강의 페이지를 AI와 대화하며 직접 만들고 공개합니다.',
+    summary: '바이브코딩에 필요한 기반 기술을 익히고 AI와 함께 내 홈페이지를 만들어 공개합니다.',
     audience: '소상공인 · 1인 창업자 · 강사',
     steps: [
-      '목적과 참고 사이트 정리하기',
-      'AI에게 화면을 요청하고 고치는 법',
-      '랜딩페이지 만들기',
-      '상품·서비스 상세페이지 만들기',
-      '인터넷강의 페이지 만들기',
-      '모바일 화면 점검과 공개',
+      '홈페이지 목적을 정하고 AI로 첫 화면 만들기',
+      '상품·서비스 상세페이지와 인터넷 강의 페이지 만들기',
+      'GitHub에 코드 저장하고 이전 버전으로 되돌리기',
+      'Supabase로 회원 정보와 데이터 관리하기',
+      '환경변수로 비밀키 관리하고 Vercel에 배포하기',
+      '도메인 연결하고 모바일 화면 점검하기',
     ],
-    video: '',
   },
   {
     id: 'features',
@@ -55,37 +37,25 @@ export const courses: Course[] = [
       '세금계산서·현금영수증 발행하기',
       '테스트 환경에서 실서비스로 전환하기',
     ],
-    video: '',
-  },
-  {
-    id: 'stack',
-    title: '바이브코딩에 필요한 기반 기술',
-    summary:
-      '코드를 보관하고, 배포하고, 데이터를 저장하고, 내 주소로 연결하는 과정을 처음부터 끝까지 익힙니다.',
-    audience: '바이브코딩 입문자',
-    steps: [
-      'GitHub로 코드 보관하고 되돌리기',
-      'Vercel로 배포하기',
-      'Supabase로 회원과 데이터 저장하기',
-      '도메인 구입과 연결',
-      '비밀키와 환경변수 안전하게 다루기',
-    ],
-    video: '',
   },
   {
     id: 'office',
     title: '엑셀·파워포인트 업무 자동화',
     summary:
-      '보낸 메일에서 반복 업무를 찾고, 매달 다시 쓸 수 있는 엑셀 취합 도구와 매출 대시보드를 직접 만듭니다.',
-    audience: '직장인',
-    length: '7시간 · 7교시 · 실습 8개',
-    steps: ['메일 분석', 'PC 기록과 용량', '매출 취합', '대시보드', '파일 분리', '수료증 발급', 'AI 검산'],
-    video: '',
-    link: { href: 'https://ai.letscoding.kr', label: '7시간 커리큘럼과 실습 예시' },
+      '여러 엑셀 파일에 흩어진 매출을 취합하고, 차트와 요약을 넣은 파워포인트 보고서를 자동으로 만듭니다.',
+    audience: '반복 보고 업무가 많은 직장인',
+    steps: [
+      '반복 업무를 정리하고 엑셀 원본 데이터 점검하기',
+      '여러 파일을 하나로 합치고 중복과 누락 찾기',
+      '월별 매출 집계와 대시보드 만들기',
+      '파워포인트 보고서 양식과 슬라이드 구성하기',
+      '엑셀 표와 차트를 슬라이드에 자동으로 넣기',
+      'AI로 수치를 검산하고 다음 달 보고서에 재사용하기',
+    ],
   },
   {
     id: 'marketing',
-    title: '셀프 마케팅 자동화 에이전트',
+    title: '셀프 마케팅 자동화 에이전트 만들기',
     summary: '대행사 없이 내 가게를 알리는 글과 이미지를 AI 에이전트가 꾸준히 만들고 올리게 합니다.',
     audience: '소상공인 · 마케팅 담당자',
     steps: [
@@ -94,7 +64,6 @@ export const courses: Course[] = [
       '정해진 요일에 자동으로 발행하기',
       '반응을 모아 주간 보고서 받기',
     ],
-    video: '',
   },
   {
     id: 'academy',
@@ -107,6 +76,5 @@ export const courses: Course[] = [
       '모집 홍보 글과 상담 응대 자동화',
       '한 화면에서 보는 운영 현황',
     ],
-    video: '',
   },
 ]

@@ -5,12 +5,12 @@ import { z } from 'zod'
 import { BookingError, dateLabel, days, kstDay, periods, plan, shift, weekday } from '../src/lib/booking'
 import { blank, cartLine, guideName, openDays, respond, topics, type Context } from '../src/lib/concierge'
 import { company, venue } from '../src/lib/company'
-import { courses } from '../src/lib/courses'
+import { courseById, courseInfo, courses } from '../src/lib/courses'
 import { chat, defaultModel, RouterError, type ChatMessage, type Plexus, type Tool } from './clrouter'
 import { hash, uid, type Ctx, type Env } from './env'
 import { limit } from './quotes'
 import { taken } from './store'
-import { slot } from './validation'
+import { picked } from './validation'
 
 export const question = z
   .object({
@@ -19,7 +19,7 @@ export const question = z
     history: z
       .array(z.object({ from: z.enum(['guide', 'me']), text: z.string().trim().min(1).max(800) }).strict())
       .max(12),
-    items: z.array(slot).max(366),
+    items: z.array(picked).max(366),
     memo: z
       .object({
         days: z.array(z.iso.date()).max(61),
@@ -63,7 +63,10 @@ export function instructions(c: Context) {
       ' 담긴 일정: ' +
       c.items
         .slice(0, 8)
-        .map((s) => s.day + ' ' + plan[s.period].name)
+        .map(
+          (s) =>
+            s.day + ' ' + plan[s.period].name + (s.courseId ? ' + ' + courseById(s.courseId)?.title : ''),
+        )
         .join(', ') +
       (c.items.length > 8 ? ' 외' : '') +
       ' (이미 담긴 일정은 다시 담지 않습니다)'
@@ -109,6 +112,7 @@ export function instructions(c: Context) {
       '까지 받습니다.',
     '- 견적서는 로그인 없이 받을 수 있고, 예약과 결제는 로그인이 필요합니다.',
     '- 상주 AI 강사에게 맡길 수 있는 강의: ' + courses.map((course) => course.title).join(', '),
+    '- ' + courseInfo + ' 강의는 예약 화면에서 직접 선택하도록 안내합니다.',
     '- 운영사 ' + company.name + ', 라운지 방문 주소 ' + venue.address,
     '',
     '# 지금 상황',

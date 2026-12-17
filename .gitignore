@@ -11,6 +11,7 @@ test-results/
 /301-cameras.json
 output/301-mapper.html
 output/301-tour.html
+output/301-flight.mp4
 *.log
 *.tsbuildinfo
 .DS_Store
