@@ -18,11 +18,12 @@ export const unit = 0.5
 // clockwise from north and above the horizon; it and the sky are as strong as this in Blender's
 // units, and the sky has the colour `blue`. A sun stronger than nothing is drawn by the tour, with
 // its shadows: a clear afternoon is sun 20, sky 3 and blue [0.7, 0.84, 1].
-// On trial: an address with ?sun=morning lets a clear morning sun in through the east windows,
-// low and warm, with the desks and chairs casting their shadows across the floor. The bake is still
-// the overcast one, so the sun's patches and shadows are drawn but not the light they bounce.
+// In the browser a clear morning sun comes in through the east windows, low and warm, with the
+// desks and chairs casting their shadows across the floor; ?sun=cloudy keeps it behind cloud. The
+// bake, run outside a browser, stays the overcast one, so the sun's patches and shadows are drawn
+// but not the light they bounce.
 const morning =
-  typeof location !== 'undefined' && new URLSearchParams(location.search).get('sun') === 'morning'
+  typeof location !== 'undefined' && new URLSearchParams(location.search).get('sun') !== 'cloudy'
 export const afternoon = {
   azimuth: 208,
   elevation: 31,

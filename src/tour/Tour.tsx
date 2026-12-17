@@ -44,11 +44,10 @@ import { type Films } from './npc'
 import Loader from '../Loader'
 import './tour.css'
 
-// The afternoon look is on trial: an address ending in ?look=day asks for it, with the photographed
-// street outside the windows, its cloudy sky lighting the room, and the room mirrored in its floor.
-// Any other address lights the room as before.
+// The room is shown by day: the photographed street outside the windows, its sky lighting the room,
+// and the room mirrored in its floor. An address ending in ?look=plain lights it as it was before.
 const light =
-  new URLSearchParams(location.search).get('look') === 'day'
+  new URLSearchParams(location.search).get('look') !== 'plain'
     ? {
         url: dayLightmap,
         ...dayBaked,
