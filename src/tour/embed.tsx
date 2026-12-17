@@ -7,18 +7,21 @@ import Loader from '../Loader'
 import Tour from './Tour'
 import '../style.css'
 
-type Partner = { brand: string; label: string; href: string }
+// rental: whether the tour may speak of renting the room.
+type Partner = { brand: string; label: string; href: string; rental: boolean }
 const partners: Record<string, Partner> = {
   winter: {
     brand: '렛츠코딩앤플레이',
     label: '겨울특강 수강신청',
     href: 'https://winter.letscoding.kr/#register',
+    rental: false,
   },
 }
 const room: Partner = {
   brand: '렛츠코딩 공간대여',
   label: '공간대여 예약하기',
   href: 'https://room.letscoding.kr/#reserve',
+  rental: true,
 }
 const partner = partners[new URLSearchParams(location.search).get('from') ?? ''] ?? room
 
@@ -37,6 +40,7 @@ function Embed() {
       data={data.tour}
       estimated={data.estimated}
       brand={partner.brand}
+      rental={partner.rental}
       // A framed page may move the page around it only from a click.
       action={{ label: partner.label, run: () => window.open(partner.href, '_top') }}
     />

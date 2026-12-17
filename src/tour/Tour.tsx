@@ -97,6 +97,8 @@ type Props = {
   action?: { label: string; run: () => void }
   // The name at the top right when there is no close button.
   brand?: string
+  // Off for a site that is not renting the room, such as a course's page: no rental wording.
+  rental?: boolean
 }
 
 export default function Tour({
@@ -108,6 +110,7 @@ export default function Tour({
   embedded,
   action,
   brand = siteName,
+  rental = true,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -598,10 +601,12 @@ export default function Tour({
                 </span>
               )}
             </div>
-            <div className="vt-included">
-              <Check />
-              대관료 포함 · 추가 비용 없음
-            </div>
+            {rental && (
+              <div className="vt-included">
+                <Check />
+                대관료 포함 · 추가 비용 없음
+              </div>
+            )}
             {selected ? (
               <div className="vt-detail">
                 {selected.image && <img src={selected.image} alt={title(selected) + ' 소개 사진'} />}
