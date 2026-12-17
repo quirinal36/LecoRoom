@@ -232,7 +232,8 @@ export function createDaylight(
   occlusion.blendIntensity = look.occlusion.intensity
   const finish = new ShaderPass(new T.RawShaderMaterial(develop), 'tDiffuse')
   // Edges are smoothed once the picture is developed, in place of drawing every pixel four times.
-  for (const pass of [new RenderPass(scene, camera), occlusion, finish, new FXAAPass()]) composer.addPass(pass)
+  for (const pass of [new RenderPass(scene, camera), occlusion, finish, new FXAAPass()])
+    composer.addPass(pass)
   composer.setPixelRatio(sharpness())
 
   return {

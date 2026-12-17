@@ -34,6 +34,9 @@ export interface Env {
   CLROUTER_API_KEY?: string
   // A model id from GET /v1/models. Defaults to plexus/gpt-sol.
   CLROUTER_MODEL?: string
+  // Let's Coding Lounge's Supabase and its publishable key, for the works on the tour's monitors.
+  LOUNGE_SUPABASE_URL?: string
+  LOUNGE_SUPABASE_KEY?: string
 }
 export type Actor = { id: string; name: string; admin: boolean }
 export type Bindings = { Bindings: Env; Variables: { demo: boolean; user: Actor | null } }

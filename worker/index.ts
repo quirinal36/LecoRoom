@@ -17,6 +17,7 @@ import { uid, type Bindings, type Env } from './env'
 import { processJobs, scheduled } from './jobs'
 import { models } from './clrouter'
 import { ask, usage } from './concierge'
+import { works } from './works'
 import { confirm, tossKey, tossMode } from './payments'
 import { makePDF } from './pdf'
 import { getQuote, limit, newQuote, sendQuote } from './quotes'
@@ -69,6 +70,12 @@ app.post('/logout', (c) => {
   deleteCookie(c, 'leco_demo', { path: '/' })
   deleteCookie(c, 'leco_quote', { path: '/' })
   return c.json({ ok: true })
+})
+// The lounge's works for the monitors in the tour: the same for every visitor, so shared caches keep them.
+app.get('/works', async (c) => {
+  const list = await works(c.env).catch((err) => (console.error('works', err.message), []))
+  c.header('Cache-Control', 'public, max-age=300')
+  return c.json(list)
 })
 app.use('*', async (c, next) => {
   c.set('user', await actor(c))

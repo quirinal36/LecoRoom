@@ -554,7 +554,16 @@ export function createScene(
       // By day the workstations of the classrooms stand in their real shapes; the rest are still boxes.
       const fine = lit?.day ? items.filter((f) => finer(layout, f)) : []
       furniture = models(fine.length ? items.filter((f) => !fine.includes(f)) : items, lit?.day)
-      room.add(shell, furniture, screens(items))
+      room.add(
+        shell,
+        furniture,
+        screens(items, {
+          reflections: reflections.texture,
+          day: lit?.day,
+          redraw: () => closed || draw(),
+          closed: () => closed,
+        }),
+      )
       if (fine.length) room.add(shapes(fine))
       for (const f of items) {
         if (f.kind !== 'counter') continue

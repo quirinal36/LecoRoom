@@ -16,6 +16,9 @@
   },
   "vars": {
     "SITE_URL": "https://room.letscoding.kr",
+    // Publishable: meant for pages, and the lounge's row security decides what it may read.
+    "LOUNGE_SUPABASE_URL": "https://iehtekdjptleftpxnxng.supabase.co",
+    "LOUNGE_SUPABASE_KEY": "sb_publishable_10bZxc5zKV-XzC0SHAn8ZQ_YWF2_K15",
   },
   "d1_databases": [
     {
