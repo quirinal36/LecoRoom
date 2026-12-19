@@ -21,3 +21,7 @@ output/bake/
 *client_secret*.json
 # graphify knowledge graph outputs (regenerate with /graphify)
 graphify-out/
+
+# 깊은마당집 studio: downloaded scans, caches and test renders
+jungin_house/**
+
